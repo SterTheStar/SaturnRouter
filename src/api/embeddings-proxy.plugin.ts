@@ -9,7 +9,6 @@ import { isOpenAICompatibleProtocol } from "../services/provider-appearance";
 import { assertSafeRemoteUrl } from "../services/ssrf";
 import { parseModelName } from "../clients/openai";
 import { clientIp } from "../services/request-ip";
-import { isMediaModel } from "../services/model-type";
 
 const apiError = (message: string, type = "invalid_request_error", code: string | null = null) => ({
   error: { message, type, code },
@@ -131,8 +130,8 @@ export const embeddingsProxyPlugin = (app: Elysia) =>
         return reject(404, `Model "${parsed.modelId}" was not found or is disabled`, "invalid_request_error", "model_not_found");
       }
 
-      // If the model is an image/tts/video generative model, reject
-      if (model.model_type !== "embedding" && isMediaModel(model)) {
+      // Embeddings require an embedding model, not chat/media/STT/etc.
+      if (model.model_type !== "embedding") {
         return reject(400, `Model "${parsed.modelId}" is a ${model.model_type} model and cannot be used for text embeddings`, "invalid_request_error", "unsupported_model_type");
       }
 
@@ -177,13 +176,10 @@ export const embeddingsProxyPlugin = (app: Elysia) =>
         model: model.model_id,
       };
 
-      const upstreamHeaders = upstreamProviderHeaders({
-        provider,
-        credential,
-        sourceHeaders: headers,
-        customHeadersString: provider.custom_headers,
-        contentType: "application/json",
-      });
+      const upstreamHeaders = upstreamProviderHeaders(provider, {
+        Authorization: `Bearer ${credential.secret ?? ""}`,
+        "Content-Type": "application/json",
+      }, undefined, headers["x-opencode-session"] ?? headers["x-session-id"]);
 
       const abort = new AbortController();
       const onClientAbort = () => abort.abort(request.signal.reason);

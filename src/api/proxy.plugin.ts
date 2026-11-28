@@ -28,7 +28,7 @@ import { claudeAgentResponses, CLAUDE_AGENT_ENABLED } from "../integrations/clau
 import { cleanQwenStream, extractQwenContent, qwenResponses } from "../integrations/qwen";
 import { atomesusResponses } from "../integrations/atomesus";
 import { conolContent, conolModelMetadataFromId, conolResponses } from "../integrations/conol";
-import { isMediaModel } from "../services/model-type";
+import { MODEL_TYPE_INFO } from "../services/model-type";
 import { perchResponses } from "../integrations/perch";
 import { deepaiModels, deepaiRequest } from "../integrations/deepai";
 import {
@@ -182,24 +182,19 @@ const forwardedChatFields = [
   "prompt_cache_key",
 ] as const;
 
-function normalizeOpenAIMessages(messages: unknown) {
-  if (!Array.isArray(messages)) return messages;
-  return messages.map((message) =>
-    message && typeof message === "object" && (message as any).role === "developer"
-      ? { ...(message as any), role: "system" }
-      : message,
-  );
-}
+// Messages are passed through unchanged; cross-protocol adapters perform any
+// protocol-specific mapping after this payload is built.
 
 export function buildChatPayload(body: any, model: string, stream: boolean) {
-  const payload: Record<string, unknown> = {
-    model,
-    messages: normalizeOpenAIMessages(body.messages),
-    stream,
-  };
-  for (const field of forwardedChatFields) {
-    if (body[field] !== undefined) payload[field] = body[field];
-  }
+  // Preserve official and provider-specific fields we do not interpret. Only
+  // Saturn-internal metadata is stripped; model/messages/stream are owned by
+  // the router.
+  const payload: Record<string, unknown> = Object.fromEntries(
+    Object.entries(body ?? {}).filter(([key]) => !key.startsWith("__saturn_")),
+  );
+  payload.model = model;
+  payload.messages = body.messages;
+  payload.stream = stream;
   if (body.tools !== undefined) payload.tools = normalizeToolDefinitions(body.tools);
   if (body.functions !== undefined) payload.functions = normalizeToolDefinitions(body.functions);
   if (body.tool_choice && typeof body.tool_choice === "object" && body.tool_choice.function?.name) {
@@ -629,7 +624,7 @@ export const proxyPlugin = (app: Elysia) =>
             created: Math.floor(new Date(m.created_at).getTime() / 1000),
              owned_by: provider?.name.toLowerCase() ?? "unknown",
              model_type: m.model_type,
-             type: m.model_type,
+             type: "model",
              input_modalities: m.input_modalities,
              output_modalities: m.output_modalities,
              architecture: {
@@ -793,12 +788,8 @@ export const proxyPlugin = (app: Elysia) =>
               set.status = 404;
               return { error: { message: `No active model "${parsedModel.modelId}" is configured for provider "${provider.name}"`, type: "invalid_request_error", code: "model_not_found" } };
             }
-            if (modelRecord.model_type !== "chat" && (isMediaModel(modelRecord) || modelRecord.model_type === "embedding" || modelRecord.model_type === "systemone")) {
-              const target = modelRecord.model_type === "image" ? "/v1/images/generations"
-                : modelRecord.model_type === "tts" ? "/v1/audio/speech"
-                : modelRecord.model_type === "video" ? "/v1/videos"
-                : modelRecord.model_type === "systemone" ? "/v1/systemone"
-                : "/v1/embeddings";
+            if (modelRecord.model_type !== "chat") {
+              const target = MODEL_TYPE_INFO[modelRecord.model_type]?.targetEndpoint ?? "/v1/models";
               const message = `Model "${parsedModel.modelId}" is a ${modelRecord.model_type} model and cannot be used with responses API. Use ${target} instead.`;
               logProxyRejection({ request, headers, server }, { statusCode: 400, error: message, providerId: provider.id, providerName: provider.name, modelName: parsedModel.modelId, payload: body, streaming: streamHint, apiKeyPrefix: apiKey.prefix, requesterName: apiKey.name });
               set.status = 400;
@@ -1117,12 +1108,8 @@ export const proxyPlugin = (app: Elysia) =>
             message: `No active model "${parsed.modelId}" is configured for provider "${provider.name}"`,
           };
         }
-        if (modelRecord.model_type !== "chat" && (isMediaModel(modelRecord) || modelRecord.model_type === "embedding" || modelRecord.model_type === "systemone")) {
-          const target = modelRecord.model_type === "image" ? "/v1/images/generations"
-            : modelRecord.model_type === "tts" ? "/v1/audio/speech"
-            : modelRecord.model_type === "video" ? "/v1/videos"
-            : modelRecord.model_type === "systemone" ? "/v1/systemone"
-            : "/v1/embeddings";
+        if (modelRecord.model_type !== "chat") {
+          const target = MODEL_TYPE_INFO[modelRecord.model_type]?.targetEndpoint ?? "/v1/models";
           const message = `Model "${parsed.modelId}" is a ${modelRecord.model_type} model and cannot be used with chat completions. Use ${target} instead.`;
           logProxyRejection({ request, headers, server }, { statusCode: 400, error: message, providerId: provider.id, providerName: provider.name, modelName: parsed.modelId, payload: body, streaming: streamHint, apiKeyPrefix: apiKey.prefix, requesterName: apiKey.name });
           set.status = 400;
@@ -1346,7 +1333,7 @@ export const proxyPlugin = (app: Elysia) =>
 
         if (provider.protocol === "deepai") {
           const started = performance.now();
-          const apiModel = (await deepaiModels(credential?.secret).catch(() => [])).find((entry) => entry.id === parsed.modelId);
+          const apiModel = (await deepaiModels(credential?.secret ?? "").catch(() => [])).find((entry) => entry.id === parsed.modelId);
           const useResponses = apiModel?.api === "openai-responses";
           const deepaiBody = useResponses
             ? requestFromChat("responses", { ...body, model: parsed.modelId, stream: Boolean(body.stream) })

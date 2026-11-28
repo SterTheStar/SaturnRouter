@@ -41,6 +41,26 @@ describe("embeddings-proxy.plugin", () => {
     expect(res.status).toBe(400);
   });
 
+  test("rejects a chat model for embeddings", async () => {
+    const key = keyService.create("Test Embeddings Key");
+    const provider = providerService.create({
+      name: "OpenAI",
+      protocol: "openai",
+      base_url: "https://api.openai.com",
+    });
+    modelService.create({ provider_id: provider.id, model_id: "gpt-4o", model_type: "chat" });
+
+    const res = await app.handle(
+      new Request("http://localhost/v1/embeddings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${key.key}` },
+        body: JSON.stringify({ model: "openai/gpt-4o", input: "hello" }),
+      }),
+    );
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as any).error.code).toBe("unsupported_model_type");
+  });
+
   test("rejects request if model is an image generation model", async () => {
     const key = keyService.create("Test Embeddings Key");
     const provider = providerService.create({

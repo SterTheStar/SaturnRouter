@@ -63,17 +63,25 @@ describe("proxy error normalization", () => {
     ] }, "model", false)).toThrow("Tool name");
   });
 
-  test("normalizes developer messages for OpenAI-compatible upstreams", () => {
+  test("preserves provider-specific fields instead of dropping unknown options", () => {
+    const payload = buildChatPayload({
+      messages: [],
+      a_provider_specific_option: { enabled: true },
+      __saturn_internal: "not-forwarded",
+    }, "model", false);
+
+    expect(payload.a_provider_specific_option).toEqual({ enabled: true });
+    expect(payload.__saturn_internal).toBeUndefined();
+  });
+
+  test("preserves developer messages for OpenAI-compatible upstreams", () => {
     const messages = [
       { role: "developer", content: "Follow these instructions" },
       { role: "user", content: "Hello" },
     ];
     const payload = buildChatPayload({ messages }, "model", false);
 
-    expect(payload.messages).toEqual([
-      { role: "system", content: "Follow these instructions" },
-      { role: "user", content: "Hello" },
-    ]);
+    expect(payload.messages).toEqual(messages);
     expect(messages[0]?.role).toBe("developer");
   });
 });

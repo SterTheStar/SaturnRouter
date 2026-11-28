@@ -84,6 +84,47 @@ describe("Media Request Pure Pass-Through & Request Logging", () => {
     }
   });
 
+  test("proxies speech-to-text multipart uploads to /v1/audio/transcriptions", async () => {
+    let capturedForm: FormData | null = null;
+    let capturedUrl = "";
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: any, init: any) => {
+      if (typeof url === "string" && url.includes("/audio/transcriptions")) {
+        capturedUrl = url;
+        capturedForm = init.body as FormData;
+        return new Response(JSON.stringify({ text: "hello" }), { status: 200, headers: { "Content-Type": "application/json" } });
+      }
+      return originalFetch(url, init);
+    }) as any;
+
+    try {
+      const key = keyService.create("Media Key");
+      const provider = providerService.create({ name: "OpenAI", protocol: "openai", base_url: "https://api.openai.com" });
+      credentialService.create({ provider_id: provider.id, kind: "api_key", secret: "sk-test", label: "Primary" });
+      modelService.create({ provider_id: provider.id, model_id: "whisper-1", model_type: "stt" });
+
+      const form = new FormData();
+      form.set("model", "openai/whisper-1");
+      form.set("file", new Blob(["audio"], { type: "audio/wav" }), "audio.wav");
+      form.set("language", "pt");
+      const res = await app.handle(new Request("http://localhost/v1/audio/transcriptions", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${key.key}` },
+        body: form,
+      }));
+
+      expect(res.status).toBe(200);
+      expect(((await res.json()) as any).text).toBe("hello");
+      expect(capturedUrl).toContain("/v1/audio/transcriptions");
+      const captured = capturedForm as FormData | null;
+      expect(captured?.get("model")).toBe("whisper-1");
+      expect(captured?.get("language")).toBe("pt");
+      expect(captured?.get("file")).toBeInstanceOf(Blob);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+
   test("transparently passes through image generation payload and records in request logs", async () => {
     let capturedBody: any = null;
     const originalFetch = globalThis.fetch;

@@ -7,7 +7,7 @@ import type {
 } from "./model.service";
 import type { ProviderProtocol } from "./provider-appearance";
 import type { CatalogModelInfo } from "./litellm-pricing";
-import { classifyModel } from "./model-type";
+import { classifyModel, VALID_MODEL_TYPES } from "./model-type";
 
 function positiveInteger(value: unknown): number | null | undefined {
   if (value === null) return null;
@@ -83,7 +83,9 @@ export function parseRawModelMetadata(raw: any): ModelMetadataInput {
     ? raw.supportedGenerationMethods.map(String)
     : undefined;
   const architectureModality = typeof architecture?.modality === "string" ? architecture.modality : undefined;
-  const declaredType = raw?.model_type ?? raw?.type ?? nested?.type;
+  const declaredType = raw?.model_type ?? raw?.modelType ?? raw?.declared_type ??
+    (VALID_MODEL_TYPES.includes(raw?.type) ? raw.type : undefined) ??
+    (VALID_MODEL_TYPES.includes(nested?.type) ? nested.type : undefined);
 
   const classification = classifyModel({
     modelId: raw?.id ?? raw?.model_id ?? nested?.id ?? "",

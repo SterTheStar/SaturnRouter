@@ -8,6 +8,7 @@ import { upstreamProviderHeaders } from "../services/provider-headers";
 import { assertSafeRemoteUrl } from "../services/ssrf";
 import { parseModelName } from "../clients/openai";
 import { clientIp } from "../services/request-ip";
+import { isSystemOneModel } from "../services/model-type";
 
 const apiError = (message: string, type = "invalid_request_error", code: string | null = null) => ({
   error: { message, type, code },
@@ -139,6 +140,9 @@ export const systemOneProxyPlugin = (app: Elysia) =>
         if (!model || !model.is_active) {
           return reject(404, `Model "${parsed.modelId}" was not found or is disabled`, "invalid_request_error", "model_not_found");
         }
+        if (!isSystemOneModel(model)) {
+          return reject(400, `Model "${parsed.modelId}" is a ${model.model_type} model and cannot be used for SystemOne`, "invalid_request_error", "unsupported_model_type");
+        }
 
         const sequence = provider.credential_mode === "round_robin" || provider.credential_mode === "failover"
           ? credentialService.beginRequest(provider.id)
@@ -185,13 +189,10 @@ export const systemOneProxyPlugin = (app: Elysia) =>
           },
         });
 
-        const upstreamHeaders = upstreamProviderHeaders({
-          provider,
-          credential,
-          sourceHeaders: headers,
-          customHeadersString: provider.custom_headers,
-          contentType: "application/json",
-        });
+        const upstreamHeaders = upstreamProviderHeaders(provider, {
+          Authorization: `Bearer ${credential.secret ?? ""}`,
+          "Content-Type": "application/json",
+        }, undefined, headers["x-opencode-session"] ?? headers["x-session-id"]);
 
         const abort = new AbortController();
         const onClientAbort = () => abort.abort(request.signal.reason);

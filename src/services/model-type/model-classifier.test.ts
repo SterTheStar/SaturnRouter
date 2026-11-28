@@ -78,6 +78,13 @@ describe("Model Classifier", () => {
     expect(whisper.inputModalities).toContain("audio");
     expect(whisper.outputModalities).toContain("text");
     expect(isSttModel({ model_id: "whisper-1" })).toBe(true);
+    expect(isMediaModel({ model_id: "whisper-1" })).toBe(true);
+  });
+
+  test("capabilities are not hidden by a default chat model type", () => {
+    const model = { model_type: "chat", model_id: "custom", capabilities: { image_generation: true } };
+    expect(isImageModel(model)).toBe(true);
+    expect(isMediaModel(model)).toBe(true);
   });
 
   test("classifies video generation models", () => {

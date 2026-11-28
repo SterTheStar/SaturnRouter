@@ -30,7 +30,7 @@ export function scanCryptoSeedPhrases(text: string): { violations: GuardrailViol
   sanitized = sanitized.replace(labeledRegex, (fullMatch, quote, content, offset) => {
     // Extract tokens
     const tokens = content.trim().split(/\s+/).map(cleanWordToken).filter(Boolean);
-    if (ALLOWED_LENGTHS.has(tokens.length) && tokens.every((w) => isBip39Word(w))) {
+    if (ALLOWED_LENGTHS.has(tokens.length) && tokens.every((w: string) => isBip39Word(w))) {
       violations.push({
         category: "crypto_seed_phrase",
         description: `BIP-39 Mnemonic Seed Phrase (${tokens.length} words) detected`,

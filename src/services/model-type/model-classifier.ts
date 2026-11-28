@@ -103,12 +103,14 @@ export function normalizeModalities(modalities: unknown): Modality[] {
 export function classifyModel(input: ClassificationInput): ClassificationResult {
   const modelId = input.modelId.trim();
   const identity = `${modelId} ${input.displayName ?? ""}`.trim();
-  const mode = input.mode?.toLowerCase()?.trim() ?? "";
+  const mode = typeof input.mode === "string" ? input.mode.toLowerCase().trim() : "";
   const caps = input.capabilities ?? {};
   const mediaSettings = input.mediaSettings ?? {};
 
   // 1. Explicit declared type if valid (e.g. OpenCode type, Together type, Saturn model_type)
-  const declared = (input.declaredType?.toLowerCase()?.trim()) as ModelType | undefined;
+  const declared = typeof input.declaredType === "string"
+    ? input.declaredType.toLowerCase().trim() as ModelType
+    : undefined;
   let resolvedType: ModelType | null = null;
 
   if (declared && VALID_MODEL_TYPES.includes(declared)) {
@@ -248,8 +250,9 @@ export function isChatModel(model: { model_type?: string | null; capabilities?: 
 }
 
 export function isImageModel(model: { model_type?: string | null; capabilities?: any; model_id?: string; media_settings?: any }): boolean {
-  if (model.model_type) return model.model_type === "image";
+  if (model.capabilities?.image_generation === false) return false;
   if (model.capabilities?.image_generation === true) return true;
+  if (model.model_type) return model.model_type === "image";
   return classifyModel({
     modelId: model.model_id ?? "",
     capabilities: model.capabilities,
@@ -258,8 +261,9 @@ export function isImageModel(model: { model_type?: string | null; capabilities?:
 }
 
 export function isTtsModel(model: { model_type?: string | null; capabilities?: any; model_id?: string; media_settings?: any }): boolean {
-  if (model.model_type) return model.model_type === "tts";
+  if (model.capabilities?.text_to_speech === false) return false;
   if (model.capabilities?.text_to_speech === true) return true;
+  if (model.model_type) return model.model_type === "tts";
   return classifyModel({
     modelId: model.model_id ?? "",
     capabilities: model.capabilities,
@@ -276,8 +280,9 @@ export function isSttModel(model: { model_type?: string | null; capabilities?: a
 }
 
 export function isVideoModel(model: { model_type?: string | null; capabilities?: any; model_id?: string; media_settings?: any }): boolean {
-  if (model.model_type) return model.model_type === "video";
+  if (model.capabilities?.video_generation === false) return false;
   if (model.capabilities?.video_generation === true) return true;
+  if (model.model_type) return model.model_type === "video";
   return classifyModel({
     modelId: model.model_id ?? "",
     capabilities: model.capabilities,
@@ -302,5 +307,5 @@ export function isSystemOneModel(model: { model_type?: string | null; capabiliti
 }
 
 export function isMediaModel(model: { model_type?: string | null; capabilities?: any; model_id?: string; media_settings?: any }): boolean {
-  return isImageModel(model) || isTtsModel(model) || isVideoModel(model);
+  return isImageModel(model) || isTtsModel(model) || isSttModel(model) || isVideoModel(model);
 }

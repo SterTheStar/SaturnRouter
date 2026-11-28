@@ -572,7 +572,7 @@ export const modelPoolService = {
     const activeById = new Map(modelService.findAllActiveWithProvider().map((model) => [model.id, model]));
     return pool.members.flatMap((member) => {
       const model = activeById.get(member.id);
-      return model ? [{ model: { ...model, provider_protocol: modelService.findProviderProtocol(model.provider_id) ?? undefined } as ModelWithProvider, priority: member.priority }] : [];
+      return model && model.model_type === "chat" ? [{ model: { ...model, provider_protocol: modelService.findProviderProtocol(model.provider_id) ?? undefined } as ModelWithProvider, priority: member.priority }] : [];
     });
   },
 
@@ -692,6 +692,11 @@ export const modelPoolService = {
         provider_name: "pool",
         provider_avatar: null,
         provider_avatar_sources: [],
+        object: "model",
+        type: "model",
+        owned_by: "pool",
+        created: Math.floor(new Date(pool.created_at).getTime() / 1000),
+        model_type: "chat",
         context_window: effectiveLimits.inputLimit,
         max_output_tokens: effectiveLimits.outputLimit,
         max_input_tokens: effectiveLimits.inputLimit,

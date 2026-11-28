@@ -14,7 +14,7 @@ export type ProviderProtocol =
   | "claude-agent"
   | "deepai";
 
-export function isOpenAICompatibleProtocol(protocol: ProviderProtocol): boolean {
+export function isOpenAICompatibleProtocol(protocol: ProviderProtocol | string): boolean {
   return protocol === "openai" || protocol === "openai-responses";
 }
 

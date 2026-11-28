@@ -112,8 +112,8 @@ const KNOWN_EFFORT_FAMILIES = new Set(["gemini-4-hydrogen"]);
 
 export function groupAntigravityModels<T extends { id: string; display_name?: string }>(
   models: T[],
-): Array<T & { reasoning_efforts?: AntigravityReasoningEffort[]; capabilities?: any }> {
-  const result: Array<T & { reasoning_efforts?: AntigravityReasoningEffort[]; capabilities?: any }> = [];
+): Array<T & { reasoning_efforts?: AntigravityReasoningEffort[]; capabilities?: any; default_reasoning_effort?: string }> {
+  const result: Array<T & { reasoning_efforts?: AntigravityReasoningEffort[]; capabilities?: any; default_reasoning_effort?: string }> = [];
   const groups = new Map<
     string,
     {

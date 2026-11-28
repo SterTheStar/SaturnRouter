@@ -42,6 +42,7 @@ describe("Proxy Model Type Routing & Validation", () => {
     const item = body.data.find((m: any) => m.id === "openai/gpt-4o");
     expect(item).toBeDefined();
     expect(item.model_type).toBe("chat");
+    expect(item.type).toBe("model");
     expect(item.input_modalities).toContain("image");
     expect(item.architecture.modality).toBe("text+image->text");
   });
@@ -111,5 +112,39 @@ describe("Proxy Model Type Routing & Validation", () => {
     expect(res.status).toBe(400);
     const body = (await res.json()) as any;
     expect(body.error.message).toContain("cannot be used with chat completions");
+  });
+
+  test("/v1/chat/completions rejects speech-to-text models and points to transcription", async () => {
+    const key = keyService.create("Test Key");
+    const provider = providerService.create({
+      name: "OpenAI",
+      protocol: "openai",
+      base_url: "https://api.openai.com",
+    });
+
+    modelService.create({
+      provider_id: provider.id,
+      model_id: "whisper-1",
+      model_type: "stt",
+    });
+
+    const res = await app.handle(
+      new Request("http://localhost/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${key.key}`,
+        },
+        body: JSON.stringify({
+          model: "openai/whisper-1",
+          messages: [{ role: "user", content: "hello" }],
+        }),
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as any;
+    expect(body.error.code).toBe("unsupported_model_type");
+    expect(body.error.message).toContain("/v1/audio/transcriptions");
   });
 });

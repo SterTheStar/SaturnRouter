@@ -12,9 +12,9 @@ import { getDb } from "../db/connection";
 import { parseModelName } from "../clients/openai";
 import { clientIp } from "../services/request-ip";
 import { getSecuritySecrets } from "../services/security.service";
-import { isImageModel, isTtsModel, isVideoModel, isMediaModel } from "../services/model-type";
+import { isImageModel, isTtsModel, isVideoModel, isMediaModel, isSttModel } from "../services/model-type";
 
-type MediaType = "image-generation" | "image-edit" | "image-variation" | "text-to-speech" | "video-generation" | "video-status" | "video-content" | "video-cancel" | "video-delete" | "video-list";
+type MediaType = "image-generation" | "image-edit" | "image-variation" | "text-to-speech" | "speech-to-text" | "audio-translation" | "video-generation" | "video-status" | "video-content" | "video-cancel" | "video-delete" | "video-list";
 
 type MediaRoute = {
   provider: NonNullable<ReturnType<typeof providerService.findById>>;
@@ -127,7 +127,7 @@ type MediaRouteCtx = {
   body?: unknown;
 };
 
-async function resolveMediaRoute(modelName: unknown, modality: "image_generation" | "text_to_speech" | "video_generation", ctx: MediaRouteCtx) {
+async function resolveMediaRoute(modelName: unknown, modality: "image_generation" | "text_to_speech" | "speech_to_text" | "video_generation", ctx: MediaRouteCtx) {
   const reject = (statusCode: number, error: string, details: Partial<Parameters<typeof logMediaRejection>[1]> = {}) => {
     const parsedHint = typeof modelName === "string" ? modelName : null;
     logMediaRejection(ctx, { statusCode, error, modelName: details.modelName ?? parsedHint, ...details });
@@ -146,9 +146,11 @@ async function resolveMediaRoute(modelName: unknown, modality: "image_generation
     ? isImageModel(model)
     : modality === "text_to_speech"
       ? isTtsModel(model)
-      : isVideoModel(model);
+      : modality === "speech_to_text"
+        ? isSttModel(model)
+        : isVideoModel(model);
 
-  if (!supportsRequestedModality || model.capabilities?.[modality] === false) {
+  if (!supportsRequestedModality || (model.capabilities as Record<string, boolean | null> | undefined)?.[modality] === false) {
     reject(400, `Model "${modelName}" does not support ${modality.replaceAll("_", " ")}`, { providerId: provider.id, providerName: provider.name, modelName: parsed.modelId });
     return { status: 400, error: apiError(`Model "${modelName}" does not support ${modality.replaceAll("_", " ")}`, "invalid_request_error", "unsupported_model_modality") } as const;
   }
@@ -473,6 +475,28 @@ export const mediaProxyPlugin = (app: Elysia) => app
     if ("error" in resolved) { set.status = resolved.status ?? 400; return resolved.error; }
     if (typeof bodyValue(body, "input") !== "string" || !String(bodyValue(body, "input")).trim()) { logMediaRejection({ headers, request, server, body }, { statusCode: 400, error: "input is required", providerId: resolved.route.provider.id, providerName: resolved.route.provider.name, modelName: resolved.route.model.model_id, requesterName: resolved.gatewayKeyName, apiKeyPrefix: resolved.gatewayKeyPrefix }); set.status = 400; return apiError("input is required"); }
     const result = await proxyMediaRequest({ request, body, headers, server, set, gatewayKeyName: resolved.gatewayKeyName, gatewayKeyPrefix: resolved.gatewayKeyPrefix, route: resolved.route, mediaType: "text-to-speech", resourcePath: "audio/speech" });
+    if ("error" in result) return result.error;
+    return trackedResponse(result.upstream, result.requestLogId, result.started, result.mediaType);
+  }, { body: t.Any() })
+  .post("/v1/audio/transcriptions", async (context) => {
+    const { body, headers, request, set, server } = context as any;
+    const resolved = await resolveMediaRoute(bodyValue(body, "model"), "speech_to_text", { headers, request, server, body });
+    if ("error" in resolved) { set.status = resolved.status ?? 400; return resolved.error; }
+    const contentType = headers["content-type"] ?? "";
+    if (!contentType.includes("multipart/form-data")) { logMediaRejection({ headers, request, server, body }, { statusCode: 400, error: "Audio transcription requires multipart/form-data", providerId: resolved.route.provider.id, providerName: resolved.route.provider.name, modelName: resolved.route.model.model_id, requesterName: resolved.gatewayKeyName, apiKeyPrefix: resolved.gatewayKeyPrefix }); set.status = 400; return apiError("Audio transcription requires multipart/form-data"); }
+    if (!(bodyValue(body, "file") instanceof Blob)) { logMediaRejection({ headers, request, server, body }, { statusCode: 400, error: "file is required", providerId: resolved.route.provider.id, providerName: resolved.route.provider.name, modelName: resolved.route.model.model_id, requesterName: resolved.gatewayKeyName, apiKeyPrefix: resolved.gatewayKeyPrefix }); set.status = 400; return apiError("file is required"); }
+    const result = await proxyMediaRequest({ request, body, headers, server, set, gatewayKeyName: resolved.gatewayKeyName, gatewayKeyPrefix: resolved.gatewayKeyPrefix, route: resolved.route, mediaType: "speech-to-text", resourcePath: "audio/transcriptions", formData: true });
+    if ("error" in result) return result.error;
+    return trackedResponse(result.upstream, result.requestLogId, result.started, result.mediaType);
+  }, { body: t.Any() })
+  .post("/v1/audio/translations", async (context) => {
+    const { body, headers, request, set, server } = context as any;
+    const resolved = await resolveMediaRoute(bodyValue(body, "model"), "speech_to_text", { headers, request, server, body });
+    if ("error" in resolved) { set.status = resolved.status ?? 400; return resolved.error; }
+    const contentType = headers["content-type"] ?? "";
+    if (!contentType.includes("multipart/form-data")) { logMediaRejection({ headers, request, server, body }, { statusCode: 400, error: "Audio translation requires multipart/form-data", providerId: resolved.route.provider.id, providerName: resolved.route.provider.name, modelName: resolved.route.model.model_id, requesterName: resolved.gatewayKeyName, apiKeyPrefix: resolved.gatewayKeyPrefix }); set.status = 400; return apiError("Audio translation requires multipart/form-data"); }
+    if (!(bodyValue(body, "file") instanceof Blob)) { logMediaRejection({ headers, request, server, body }, { statusCode: 400, error: "file is required", providerId: resolved.route.provider.id, providerName: resolved.route.provider.name, modelName: resolved.route.model.model_id, requesterName: resolved.gatewayKeyName, apiKeyPrefix: resolved.gatewayKeyPrefix }); set.status = 400; return apiError("file is required"); }
+    const result = await proxyMediaRequest({ request, body, headers, server, set, gatewayKeyName: resolved.gatewayKeyName, gatewayKeyPrefix: resolved.gatewayKeyPrefix, route: resolved.route, mediaType: "audio-translation", resourcePath: "audio/translations", formData: true });
     if ("error" in result) return result.error;
     return trackedResponse(result.upstream, result.requestLogId, result.started, result.mediaType);
   }, { body: t.Any() })

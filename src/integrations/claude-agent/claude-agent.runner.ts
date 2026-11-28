@@ -199,8 +199,8 @@ export async function runClaudeAgentQuery(
           }
         }
       } else if (message.type === "result") {
-        if (message.error) {
-          throw new Error(`Claude Agent result error: ${message.error}`);
+        if ("error" in message && message.error) {
+          throw new Error(`Claude Agent result error: ${String(message.error)}`);
         }
       }
     }
