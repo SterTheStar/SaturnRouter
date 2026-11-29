@@ -81,6 +81,7 @@ export function CompoundModelEditor({ draft, models, pools, saving, onDraftChang
     const term = query.trim().toLocaleLowerCase();
     return models.filter((model) => {
       if (selectedIds.has(model.id)) return false;
+      if (model.model_type !== "chat") return false;
       if (providerFilter !== "all" && model.provider_name !== providerFilter) return false;
       if (!term) return true;
       return [model.display_name ?? "", model.model_id, model.pretty_id ?? "", model.provider_name]
@@ -91,18 +92,19 @@ export function CompoundModelEditor({ draft, models, pools, saving, onDraftChang
   if (!draft) return <Dialog open={false} onOpenChange={() => {}}><DialogContent /></Dialog>;
 
   const isEditing = Boolean(draft.id);
-  const memberInputLimit = minKnown(members.map(({ model }) => model.context_window));
-  const memberOutputLimit = minKnown(members.map(({ model }) => model.max_output_tokens));
-  const inputLimiters = members.filter(({ model }) => memberInputLimit != null && model.context_window === memberInputLimit).map(({ model }) => modelLabel(model));
-  const outputLimiters = members.filter(({ model }) => memberOutputLimit != null && model.max_output_tokens === memberOutputLimit).map(({ model }) => modelLabel(model));
-  const unavailable = members.filter(({ model }) => !model.is_active || !model.provider_is_active);
+  const routableMembers = members.filter(({ model }) => model.model_type === "chat");
+  const memberInputLimit = minKnown(routableMembers.map(({ model }) => model.context_window));
+  const memberOutputLimit = minKnown(routableMembers.map(({ model }) => model.max_output_tokens));
+  const inputLimiters = routableMembers.filter(({ model }) => memberInputLimit != null && model.context_window === memberInputLimit).map(({ model }) => modelLabel(model));
+  const outputLimiters = routableMembers.filter(({ model }) => memberOutputLimit != null && model.max_output_tokens === memberOutputLimit).map(({ model }) => modelLabel(model));
+  const unavailable = routableMembers.filter(({ model }) => !model.is_active || !model.provider_is_active);
   const slugTaken = pools.some((pool) => pool.slug === draft.slug.trim().toLowerCase() && pool.id !== draft.id);
 
   const errors: Record<string, string> = {};
   if (!draft.name.trim()) errors.name = "Enter a display name.";
   if (!draft.slug.trim()) errors.slug = "Enter a public ID.";
   else if (slugTaken) errors.slug = "This public ID is already used by another compound model.";
-  if (draft.members.length < 2) errors.members = "Choose at least two member models.";
+  if (routableMembers.length < 2) errors.members = "Choose at least two chat member models.";
   if (draft.max_input_tokens != null && memberInputLimit != null && draft.max_input_tokens > memberInputLimit) {
     errors.input = `Cannot exceed ${memberInputLimit.toLocaleString()}, the lowest member context window.`;
   }

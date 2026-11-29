@@ -494,6 +494,9 @@ function validateInput(input: ModelPoolInput) {
     if (value !== null && (!Number.isSafeInteger(value) || value < 1)) throw new InvalidModelPoolError(`${field} must be a positive safe integer or empty`);
   }
   const members = modelService.findAllWithProvider().filter((model) => modelIds.includes(model.id));
+  if (members.some((model) => model.model_type !== "chat")) {
+    throw new InvalidModelPoolError("Compound models can only use chat models as members");
+  }
   if (input.is_active && members.some((model) => !model.is_active || !model.provider_is_active)) {
     throw new InvalidModelPoolError("Enable every member model and its provider before enabling this compound model");
   }
@@ -522,16 +525,17 @@ export function minimumKnown(values: Array<number | null | undefined>): number |
 }
 
 export function poolEffectiveLimits(pool: Pick<ModelPool, "max_input_tokens" | "max_output_tokens" | "members">) {
-  const memberInputLimit = minimumKnown(pool.members.map((member) => member.context_window));
-  const memberOutputLimit = minimumKnown(pool.members.map((member) => member.max_output_tokens));
+  const routable = pool.members.filter((member) => member.model_type === "chat");
+  const memberInputLimit = minimumKnown(routable.map((member) => member.context_window));
+  const memberOutputLimit = minimumKnown(routable.map((member) => member.max_output_tokens));
   const inputLimit = minimumKnown([pool.max_input_tokens, memberInputLimit]);
   const outputLimit = minimumKnown([pool.max_output_tokens, memberOutputLimit]);
   const inputLimiterIds = inputLimit == null || (pool.max_input_tokens != null && pool.max_input_tokens <= (memberInputLimit ?? Number.MAX_SAFE_INTEGER))
     ? []
-    : pool.members.filter((member) => member.context_window === inputLimit).map((member) => member.id);
+    : routable.filter((member) => member.context_window === inputLimit).map((member) => member.id);
   const outputLimiterIds = outputLimit == null || (pool.max_output_tokens != null && pool.max_output_tokens <= (memberOutputLimit ?? Number.MAX_SAFE_INTEGER))
     ? []
-    : pool.members.filter((member) => member.max_output_tokens === outputLimit).map((member) => member.id);
+    : routable.filter((member) => member.max_output_tokens === outputLimit).map((member) => member.id);
   return { inputLimit, outputLimit, memberInputLimit, memberOutputLimit, inputLimiterIds, outputLimiterIds };
 }
 
@@ -667,8 +671,8 @@ export const modelPoolService = {
 
   apiModels() {
     return this.list().filter((pool) => pool.is_active).map((pool) => {
-      const first = pool.members[0];
-      const memberModels = pool.members;
+      const first = pool.members.find((member) => member.model_type === "chat") ?? pool.members[0];
+      const memberModels = pool.members.filter((member) => member.model_type === "chat");
       const sharedEfforts = memberModels.length
         ? memberModels[0].reasoning_efforts.filter((effort) => memberModels.every((member) =>
           member.reasoning_efforts.some((candidate) => candidate.effort === effort.effort && candidate.upstream_value === effort.upstream_value),

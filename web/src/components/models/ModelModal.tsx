@@ -84,6 +84,9 @@ export function ModelModal({
   const showOutputFixes = modelCategories({
     model_id: modelId || model?.model_id,
     display_name: displayName || model?.display_name,
+    model_type: metadata.model_type,
+    input_modalities: metadata.input_modalities,
+    output_modalities: metadata.output_modalities,
     capabilities: metadata.capabilities,
   }).includes("chat");
 
@@ -100,9 +103,8 @@ export function ModelModal({
     if (!isOpen) return;
 
     if (isEdit && model) {
-      const defaultEffortIndex = Math.max(
-        0,
-        (model.reasoning_efforts ?? []).findIndex((effort) => effort.is_default),
+      const defaultEffortIndex = (model.reasoning_efforts ?? []).findIndex(
+        (effort) => effort.is_default,
       );
       setModelId(model.model_id);
       setPrettyId(model.pretty_id ?? "");
@@ -129,7 +131,7 @@ export function ModelModal({
         reasoning_efforts: (model.reasoning_efforts ?? []).map(
           (effort, index) => ({
             ...effort,
-            is_default: index === defaultEffortIndex,
+            is_default: defaultEffortIndex === index,
           }),
         ),
         media_settings: model.media_settings ?? {},
@@ -185,11 +187,26 @@ export function ModelModal({
       return;
     }
 
+    const categories = modelCategories({
+      model_id: trimmedId,
+      display_name: displayName || undefined,
+      model_type: metadata.model_type,
+      input_modalities: metadata.input_modalities,
+      output_modalities: metadata.output_modalities,
+      capabilities: metadata.capabilities,
+    });
+    if (metadata.model_type && !categories.includes(metadata.model_type)) {
+      setError(
+        `Primary model type "${metadata.model_type}" conflicts with its capabilities. Adjust the model type or capability flags.`,
+      );
+      setActiveTab("generation");
+      return;
+    }
+
     if (
-      metadata.reasoning_efforts.length > 0 &&
-      metadata.reasoning_efforts.filter((effort) => effort.is_default).length !== 1
+      metadata.reasoning_efforts.filter((effort) => effort.is_default).length > 1
     ) {
-      setError("Select exactly one default reasoning effort.");
+      setError("Select at most one default reasoning effort.");
       setActiveTab("capabilities");
       return;
     }

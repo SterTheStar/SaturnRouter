@@ -2,7 +2,17 @@ import type { ReactNode } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { modelCategories } from "@/lib/model-modality";
-import type { ModelMetadataInput } from "../../types";
+import type { ModelMetadataInput, ModelType } from "../../types";
+
+const modalitiesForType: Record<ModelType, { input_modalities: string[]; output_modalities: string[] }> = {
+  chat: { input_modalities: ["text"], output_modalities: ["text"] },
+  image: { input_modalities: ["text"], output_modalities: ["image"] },
+  tts: { input_modalities: ["text"], output_modalities: ["audio"] },
+  stt: { input_modalities: ["audio"], output_modalities: ["text"] },
+  video: { input_modalities: ["text", "image"], output_modalities: ["video"] },
+  embedding: { input_modalities: ["text"], output_modalities: ["embedding"] },
+  systemone: { input_modalities: ["text"], output_modalities: ["text"] },
+};
 
 interface GenerationTabProps {
   value: ModelMetadataInput;
@@ -22,6 +32,9 @@ export function GenerationTab({
   ] as const;
   const detectedTypes = modelCategories({
     model_id: modelIdentity,
+    model_type: value.model_type,
+    input_modalities: value.input_modalities,
+    output_modalities: value.output_modalities,
     capabilities: value.capabilities,
   });
 
@@ -35,8 +48,11 @@ export function GenerationTab({
           : "video";
     const detected = current === null && detectedTypes.includes(category);
     const next = current === true ? false : current === false ? null : detected ? false : true;
+    const invalidatedPrimaryType = next === false && value.model_type === category;
     onChange({
       ...value,
+      ...(invalidatedPrimaryType ? modalitiesForType.chat : {}),
+      model_type: invalidatedPrimaryType ? "chat" : value.model_type,
       capabilities: {
         ...value.capabilities,
         [key]: next,
@@ -160,6 +176,7 @@ export function GenerationTab({
     { type: "chat" as const, label: "Chat / LLM", hint: "Conversational & instruction text" },
     { type: "image" as const, label: "Image Generation", hint: "Text-to-image synthesis & edits" },
     { type: "tts" as const, label: "Text-to-Speech", hint: "Audio & voice generation" },
+    { type: "stt" as const, label: "Speech-to-Text", hint: "Audio transcription and translation" },
     { type: "video" as const, label: "Video Generation", hint: "Text & image to video synthesis" },
     { type: "embedding" as const, label: "Text Embeddings", hint: "Vector representations for RAG" },
     { type: "systemone" as const, label: "SystemOne Decision", hint: "Structured decisions & evaluations" },
@@ -168,18 +185,22 @@ export function GenerationTab({
   const currentType = value.model_type || (detectedTypes.includes("image") ? "image" : detectedTypes.includes("tts") ? "tts" : detectedTypes.includes("video") ? "video" : detectedTypes.includes("embedding") ? "embedding" : detectedTypes.includes("systemone") ? "systemone" : "chat");
 
   const selectPrimaryType = (type: typeof modelTypeChoices[number]["type"]) => {
-    const isImg = type === "image";
-    const isTts = type === "tts";
-    const isVid = type === "video";
+    const capabilities = { ...value.capabilities };
+    const syncGenerationCapability = (
+      key: "image_generation" | "text_to_speech" | "video_generation",
+      enabled: boolean,
+    ) => {
+      capabilities[key] = enabled ? true : capabilities[key] === true ? false : capabilities[key];
+    };
+    syncGenerationCapability("image_generation", type === "image");
+    syncGenerationCapability("text_to_speech", type === "tts");
+    syncGenerationCapability("video_generation", type === "video");
+
     onChange({
       ...value,
+      ...modalitiesForType[type],
       model_type: type,
-      capabilities: {
-        ...value.capabilities,
-        image_generation: isImg ? true : isImg === false && value.capabilities.image_generation === true ? false : value.capabilities.image_generation,
-        text_to_speech: isTts ? true : isTts === false && value.capabilities.text_to_speech === true ? false : value.capabilities.text_to_speech,
-        video_generation: isVid ? true : isVid === false && value.capabilities.video_generation === true ? false : value.capabilities.video_generation,
-      },
+      capabilities,
     });
   };
 
@@ -187,7 +208,7 @@ export function GenerationTab({
     <div className="space-y-5 py-1">
       <div>
         <h3 className="text-sm font-normal text-foreground">
-          Primary Model Architecture
+          Primary model type
         </h3>
         <p className="mt-1 text-xs text-muted-foreground">
           Categorizes the model for routing, target endpoints, and administrative management.

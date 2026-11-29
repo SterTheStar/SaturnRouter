@@ -785,6 +785,9 @@ export const modelService = {
       db.query("DELETE FROM model_reasoning_efforts WHERE model_id = ?").run(existing.id);
       savePricing(existing.id, pricingTiers ?? []);
       saveMetadata(existing.id, {
+        model_type: input.model_type,
+        input_modalities: input.input_modalities,
+        output_modalities: input.output_modalities,
         context_window: input.context_window ?? null,
         max_output_tokens: input.max_output_tokens ?? null,
         capabilities: Object.fromEntries(

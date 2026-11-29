@@ -109,6 +109,11 @@ describe("modelPoolService", () => {
     expect(() => modelPoolService.create(input({ max_output_tokens: 4097 }))).toThrow("lowest member output limit");
   });
 
+  test("rejects non-chat members because pools route chat completions", () => {
+    db.exec("UPDATE models SET model_type = 'image' WHERE id = 'm1'");
+    expect(() => modelPoolService.create(input())).toThrow("only use chat models");
+  });
+
   test("caps member request output to the effective compound output maximum", async () => {
     const pool = modelPoolService.create(input({ max_output_tokens: 2048 }));
     let forwardedBody: any;

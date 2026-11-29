@@ -99,6 +99,9 @@ export function ModelPreviewCard({
   const categories = modelCategories({
     model_id: modelId,
     display_name: displayName,
+    model_type: metadata.model_type,
+    input_modalities: metadata.input_modalities,
+    output_modalities: metadata.output_modalities,
     capabilities: metadata.capabilities,
   });
 

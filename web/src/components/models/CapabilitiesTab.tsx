@@ -34,11 +34,13 @@ export function CapabilitiesTab({
   const setLimit = (
     field: "context_window" | "max_output_tokens",
     raw: string,
-  ) =>
+  ) => {
+    const parsed = Math.floor(Number(raw));
     onChange({
       ...value,
-      [field]: raw === "" ? null : Math.max(0, Number(raw)),
+      [field]: raw === "" || !Number.isFinite(parsed) || parsed < 1 ? null : parsed,
     });
+  };
 
   const setCapability = (key: keyof ModelCapabilities) => {
     const current = value.capabilities[key];
@@ -74,7 +76,7 @@ export function CapabilitiesTab({
           display_name: "",
           upstream_value: "",
           sort_order: index,
-          is_default: index === 0,
+          is_default: false,
         },
       ],
     });
@@ -125,7 +127,8 @@ export function CapabilitiesTab({
           <Label className="text-xs font-normal">Context Window (tokens)</Label>
           <Input
             type="number"
-            min="0"
+            min="1"
+            step="1"
             className="h-8 font-mono text-xs"
             placeholder="e.g. 128000 (Unknown)"
             value={value.context_window ?? ""}
@@ -140,7 +143,8 @@ export function CapabilitiesTab({
           <Label className="text-xs font-normal">Maximum Output (tokens)</Label>
           <Input
             type="number"
-            min="0"
+            min="1"
+            step="1"
             className="h-8 font-mono text-xs"
             placeholder="e.g. 4096 (Unknown)"
             value={value.max_output_tokens ?? ""}
@@ -194,7 +198,7 @@ export function CapabilitiesTab({
           <div>
             <Label className="text-xs font-normal">Reasoning efforts mapping</Label>
             <p className="text-[11px] text-muted-foreground">
-              Map client reasoning effort values (low, medium, high) to provider parameters. One must be marked default.
+              Map client reasoning effort values (low, medium, high) to provider parameters. At most one can be marked default.
             </p>
           </div>
           <Button

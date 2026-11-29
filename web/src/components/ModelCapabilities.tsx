@@ -14,7 +14,7 @@ import {
 } from "@remixicon/react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ModelCapabilities, ModelType } from "../types";
-import { modelCategoryBadge } from "../lib/model-modality";
+import { modelCategories, modelCategoryBadge } from "../lib/model-modality";
 
 type CapabilityKey = keyof ModelCapabilities;
 
@@ -51,15 +51,18 @@ export function ModelCapabilityBadges({
   const supported = (Object.keys(capabilityMeta) as CapabilityKey[]).filter(
     (key) => capabilities?.[key] === true,
   );
-  if (contextWindow == null && !supported.length && !modelType) return null;
+  const categories = modelType
+    ? modelCategories({ model_type: modelType, capabilities: capabilities ?? undefined })
+    : [];
+  if (contextWindow == null && !supported.length && !categories.length) return null;
 
   return (
     <div className="flex shrink-0 flex-nowrap items-center gap-1">
-      {modelType && modelType !== "chat" && (
-        <span className="inline-flex h-5 items-center rounded-md bg-accent px-1.5 font-mono text-[10px] font-normal text-foreground">
-          {modelCategoryBadge(modelType)}
+      {categories.filter((category) => category !== "chat").map((category) => (
+        <span key={category} className="inline-flex h-5 items-center rounded-md bg-accent px-1.5 font-mono text-[10px] font-normal text-foreground">
+          {modelCategoryBadge(category)}
         </span>
-      )}
+      ))}
       {contextWindow != null && (
         <Tooltip>
           <TooltipTrigger

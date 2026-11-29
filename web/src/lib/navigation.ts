@@ -59,7 +59,6 @@ export function routeFromPath(pathname: string): AppRoute {
   }
 
   const staticRoutes: Record<string, Page> = {
-    "/media": "media",
     "/models": "models",
     "/compound-models": "model-pools",
     "/skills": "skills",

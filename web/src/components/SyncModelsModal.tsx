@@ -77,7 +77,7 @@ export default function SyncModelsModal({
   const counts = useMemo(
     () =>
       Object.fromEntries(
-        (["all", "chat", "image", "tts", "video", "embedding"] as const).map((item) => [
+        (["all", "chat", "image", "tts", "stt", "video", "embedding", "systemone"] as const).map((item) => [
           item,
           item === "all"
             ? items.length
@@ -124,11 +124,11 @@ export default function SyncModelsModal({
   const setExistingFilter = (enabled: boolean) => applyFilters(freeOnly, enabled);
   const submit = () => {
     if (resetExisting) setConfirmOpen(true);
-    else onSync([...selected], freeOnly, false, useLiteLLMPricing);
+    else onSync(selectedSelectable.map((model) => model.id), freeOnly, false, useLiteLLMPricing);
   };
   const confirm = () => {
     setConfirmOpen(false);
-    onSync([...selected], freeOnly, true, useLiteLLMPricing);
+    onSync(selectedSelectable.map((model) => model.id), freeOnly, true, useLiteLLMPricing);
   };
 
   return (
@@ -145,8 +145,10 @@ export default function SyncModelsModal({
             ["chat", "Chat"],
             ["image", "Image"],
             ["tts", "TTS"],
+            ["stt", "STT"],
             ["video", "Video"],
             ["embedding", "Embedding"],
+            ["systemone", "SystemOne"],
           ] as const).map(([value, label]) => (
             <button
               key={value}
@@ -207,7 +209,7 @@ export default function SyncModelsModal({
               Existing only
             </Button>
             <span className="ml-auto text-sm text-muted-foreground">
-              <strong className="font-mono font-normal text-foreground">{selected.size}</strong> selected of {selectable.length}
+              <strong className="font-mono font-normal text-foreground">{selectedSelectable.length}</strong> selected of {selectable.length}
             </span>
           </div>
           <div className="max-h-72 overflow-y-auto rounded-xl border border-border">
@@ -274,7 +276,7 @@ export default function SyncModelsModal({
             </label>
             <div className="flex shrink-0 items-center justify-end gap-2">
               <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-              <Button onClick={submit} disabled={loading || !selected.size}>{loading ? "Synchronizing..." : `Sync ${selected.size} models`}</Button>
+              <Button onClick={submit} disabled={loading || !selectedSelectable.length}>{loading ? "Synchronizing..." : `Sync ${selectedSelectable.length} models`}</Button>
             </div>
           </DialogFooter>
         </DialogContent>

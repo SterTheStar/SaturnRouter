@@ -121,7 +121,7 @@ export default function ModelsPage() {
     }
 
     return result;
-  }, [list, searchQuery, sourceFilter, selectedProviders]);
+  }, [list, searchQuery, sourceFilter, selectedProviders, categoryFilter]);
 
   const grouped = useMemo(() => {
     const groups: Record<string, ModelWithProvider[]> = {};
@@ -241,7 +241,7 @@ export default function ModelsPage() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuLabel>Modality</DropdownMenuLabel>
+              <DropdownMenuLabel>Model type / capability</DropdownMenuLabel>
               <DropdownMenuCheckboxItem
                 checked={categoryFilter === "all"}
                 onCheckedChange={() => setCategoryFilter("all")}
