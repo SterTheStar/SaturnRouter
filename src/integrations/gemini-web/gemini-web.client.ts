@@ -18,7 +18,7 @@ import {
   parseCandidateFromWrbLine,
   type GeminiWebCandidateSnapshot,
 } from "./gemini-web.canvas";
-import type { GeminiWebAuth, GeminiWebCredentialInput } from "./gemini-web.types";
+import type { GeminiWebAuth, GeminiWebCredentialInput, GeminiWebToolCall } from "./gemini-web.types";
 
 const RETRY_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 1_500;
@@ -430,9 +430,12 @@ export async function geminiWebResponses(
 
   const rawText = await upstream.text();
   let text = extractGeminiWebResponseText(rawText);
-  let toolCalls;
+  let toolCalls: GeminiWebToolCall[] | undefined;
   if (hasActiveTools && text) {
-    const parsed = parseToolCalls(text);
+    const declaredToolNames = tools!
+      .map((tool: any) => (tool?.type === "function" ? tool.function?.name : tool?.name))
+      .filter((name: unknown): name is string => typeof name === "string" && Boolean(name));
+    const parsed = parseToolCalls(text, declaredToolNames);
     text = parsed.cleanText;
     if (parsed.toolCalls.length > 0) {
       toolCalls = parsed.toolCalls;
@@ -450,20 +453,69 @@ export async function geminiWebResponses(
   const finishReason = toolCalls ? "tool_calls" : "stop";
   const cid = `chatcmpl-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const created = Math.floor(Date.now() / 1000);
-  const usage = estimateUsage(prompt, text);
+  const usage = estimateUsage(
+    prompt,
+    text + (toolCalls ? JSON.stringify(toolCalls) : ""),
+  );
 
   if (stream) {
     const encoder = new TextEncoder();
-    const payload =
+    const chunks: string[] = [
       `data: ${JSON.stringify({
         id: cid,
         object: "chat.completion.chunk",
         created,
         model: modelName,
-        choices: [{ index: 0, delta: message, finish_reason: finishReason }],
+        choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+      })}\n\n`,
+    ];
+    if (text) {
+      chunks.push(
+        `data: ${JSON.stringify({
+          id: cid,
+          object: "chat.completion.chunk",
+          created,
+          model: modelName,
+          choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
+        })}\n\n`,
+      );
+    }
+    if (toolCalls?.length) {
+      chunks.push(
+        `data: ${JSON.stringify({
+          id: cid,
+          object: "chat.completion.chunk",
+          created,
+          model: modelName,
+          choices: [
+            {
+              index: 0,
+              delta: {
+                tool_calls: toolCalls.map((tc, index) => ({
+                  index,
+                  id: tc.id,
+                  type: "function",
+                  function: tc.function,
+                })),
+              },
+              finish_reason: null,
+            },
+          ],
+        })}\n\n`,
+      );
+    }
+    chunks.push(
+      `data: ${JSON.stringify({
+        id: cid,
+        object: "chat.completion.chunk",
+        created,
+        model: modelName,
+        choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
         usage,
-      })}\n\ndata: [DONE]\n\n`;
-    return new Response(encoder.encode(payload), {
+      })}\n\n`,
+      "data: [DONE]\n\n",
+    );
+    return new Response(encoder.encode(chunks.join("")), {
       headers: {
         "Content-Type": "text/event-stream; charset=utf-8",
         "Cache-Control": "no-cache",

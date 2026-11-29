@@ -312,6 +312,47 @@ describe("gemini-web tools & payload", () => {
     expect(parsed.toolCalls).toHaveLength(1);
     expect(parsed.toolCalls[0].function.name).toBe("get_weather");
     expect(JSON.parse(parsed.toolCalls[0].function.arguments)).toEqual({ city: "Tokyo" });
+
+    // Supports array tool calls, XML <tool_call>, double-encoded string arguments, and ```json for declared tools
+    const arrayParsed = parseToolCalls(
+      '```tool_call\n[{"name": "channel_history", "arguments": "{\\"limit\\":15}"}]\n```',
+      ["channel_history"],
+    );
+    expect(arrayParsed.toolCalls).toHaveLength(1);
+    expect(arrayParsed.toolCalls[0].function.name).toBe("channel_history");
+    expect(JSON.parse(arrayParsed.toolCalls[0].function.arguments)).toEqual({ limit: 15 });
+
+    const xmlParsed = parseToolCalls(
+      '<tool_call>{"name": "channel_history", "args": {"limit": 10}}</tool_call>',
+      ["channel_history"],
+    );
+    expect(xmlParsed.toolCalls).toHaveLength(1);
+    expect(JSON.parse(xmlParsed.toolCalls[0].function.arguments)).toEqual({ limit: 10 });
+
+    const jsonDeclared = parseToolCalls(
+      '```json\n{"name": "channel_history", "arguments": {"limit": 5}}\n```',
+      ["channel_history"],
+    );
+    expect(jsonDeclared.toolCalls).toHaveLength(1);
+    expect(jsonDeclared.cleanText).toBe("");
+
+    // Normal JSON examples unrelated to declared tools must remain untouched text
+    const regularJson = parseToolCalls('```json\n{"name": "example"}\n```', ["channel_history"]);
+    expect(regularJson.toolCalls).toHaveLength(0);
+    expect(regularJson.cleanText).toContain('"example"');
+  });
+
+  test("resolves missing tool name from assistant tool_calls history by tool_call_id", () => {
+    const { prompt } = messagesToPrompt([
+      { role: "user", content: "list" },
+      {
+        role: "assistant",
+        content: null,
+        tool_calls: [{ id: "call_abc", type: "function", function: { name: "channel_history", arguments: '{"limit":15}' } }],
+      },
+      { role: "tool", tool_call_id: "call_abc", content: { channels: ["geral"] } },
+    ]);
+    expect(prompt).toContain("[Tool result for channel_history]: {\"channels\":[\"geral\"]}");
   });
 
   test("builds StreamGenerate payload with extra fields and temporary chat flags", () => {
@@ -371,6 +412,42 @@ describe("gemini-web client", () => {
     const data: any = await response.json();
     expect(data.choices[0].finish_reason).toBe("tool_calls");
     expect(data.choices[0].message.tool_calls[0].function.name).toBe("lookup");
+  });
+
+  test("emits OpenAI-compliant indexed tool_calls chunks when stream is true", async () => {
+    mockFetch(async () =>
+      new Response(
+        [
+          ")]}'",
+          wrbLine('```tool_call\n{"name":"channel_history","arguments":{"limit":15}}\n```'),
+        ].join("\n"),
+        { status: 200 },
+      ));
+
+    const response = await geminiWebResponses(
+      {
+        model: "gemini-auto",
+        messages: [{ role: "user", content: "quais chats vc tem acesso" }],
+        tools: [{ type: "function", function: { name: "channel_history", parameters: {} } }],
+        stream: true,
+      },
+      "gemini-auto",
+      null,
+      "https://gemini.test",
+    );
+    const sse = await response.text();
+    const chunks = sse
+      .split("\n\n")
+      .filter((c) => c.startsWith("data: ") && !c.includes("[DONE]"))
+      .map((c) => JSON.parse(c.slice(6)));
+
+    expect(chunks).toHaveLength(3);
+    expect(chunks[0].choices[0].delta).toEqual({ role: "assistant" });
+    expect(chunks[1].choices[0].delta.tool_calls[0].index).toBe(0);
+    expect(chunks[1].choices[0].delta.tool_calls[0].function.name).toBe("channel_history");
+    expect(chunks[1].choices[0].finish_reason).toBeNull();
+    expect(chunks[2].choices[0].finish_reason).toBe("tool_calls");
+    expect(chunks[2].usage.completion_tokens).toBeGreaterThan(0);
   });
 
   test("streams incremental deltas as OpenAI SSE", async () => {
