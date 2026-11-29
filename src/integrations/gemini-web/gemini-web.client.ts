@@ -18,6 +18,7 @@ import {
   parseCandidateFromWrbLine,
   type GeminiWebCandidateSnapshot,
 } from "./gemini-web.canvas";
+import { GeminiWebToolStreamParser, type GeminiWebStreamDelta } from "./gemini-web.stream";
 import type { GeminiWebAuth, GeminiWebCredentialInput, GeminiWebToolCall } from "./gemini-web.types";
 
 const RETRY_ATTEMPTS = 3;
@@ -247,6 +248,7 @@ function createOpenAISseStream(
   modelName: string,
   prompt: string,
   signal?: AbortSignal,
+  declaredToolNames?: string[],
 ): Response {
   const reader = upstream.body?.getReader();
   if (!reader) {
@@ -257,6 +259,9 @@ function createOpenAISseStream(
   const encoder = new TextEncoder();
   const cid = `chatcmpl-${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   const created = Math.floor(Date.now() / 1000);
+  const toolParser = declaredToolNames
+    ? new GeminiWebToolStreamParser(declaredToolNames)
+    : null;
 
   return new Response(
     new ReadableStream<Uint8Array>({
@@ -267,10 +272,92 @@ function createOpenAISseStream(
 
         let buffer = "";
         let emittedText = "";
+        let emittedOutputChars = 0;
         let lastSnapshot: GeminiWebCandidateSnapshot | null = null;
+        let lastActivityAt = Date.now();
+
+        const keepaliveTimer = setInterval(() => {
+          if (Date.now() - lastActivityAt >= 3_500) {
+            try {
+              controller.enqueue(encoder.encode(": keepalive\n\n"));
+              lastActivityAt = Date.now();
+            } catch {
+              // Stream already closed.
+            }
+          }
+        }, 4_000);
+        keepaliveTimer.unref?.();
+
+        const emitStreamEvents = (events: GeminiWebStreamDelta[]) => {
+          for (const ev of events) {
+            lastActivityAt = Date.now();
+            if (ev.type === "text") {
+              emittedOutputChars += ev.text.length;
+              sendChunk({
+                id: cid,
+                object: "chat.completion.chunk",
+                created,
+                model: modelName,
+                choices: [{ index: 0, delta: { content: ev.text }, finish_reason: null }],
+              });
+            } else if (ev.type === "tool_start") {
+              emittedOutputChars += ev.name.length;
+              sendChunk({
+                id: cid,
+                object: "chat.completion.chunk",
+                created,
+                model: modelName,
+                choices: [
+                  {
+                    index: 0,
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: ev.index,
+                          id: ev.id,
+                          type: "function",
+                          function: { name: ev.name, arguments: "" },
+                        },
+                      ],
+                    },
+                    finish_reason: null,
+                  },
+                ],
+              });
+            } else if (ev.type === "tool_args") {
+              emittedOutputChars += ev.delta.length;
+              sendChunk({
+                id: cid,
+                object: "chat.completion.chunk",
+                created,
+                model: modelName,
+                choices: [
+                  {
+                    index: 0,
+                    delta: {
+                      tool_calls: [
+                        {
+                          index: ev.index,
+                          function: { arguments: ev.delta },
+                        },
+                      ],
+                    },
+                    finish_reason: null,
+                  },
+                ],
+              });
+            }
+          }
+        };
 
         const emitDelta = (delta: string) => {
           if (!delta) return;
+          if (toolParser) {
+            emitStreamEvents(toolParser.push(delta));
+            return;
+          }
+          lastActivityAt = Date.now();
+          emittedOutputChars += delta.length;
           sendChunk({
             id: cid,
             object: "chat.completion.chunk",
@@ -344,13 +431,18 @@ function createOpenAISseStream(
             }
           }
 
+          if (toolParser) {
+            emitStreamEvents(toolParser.finish());
+          }
+
+          const finishReason = toolParser?.sawToolCall ? "tool_calls" : "stop";
           sendChunk({
             id: cid,
             object: "chat.completion.chunk",
             created,
             model: modelName,
-            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
-            usage: estimateUsage(prompt, emittedText),
+            choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
+            usage: estimateUsage(prompt, "x".repeat(emittedOutputChars)),
           });
           controller.enqueue(encoder.encode("data: [DONE]\n\n"));
         } catch (error) {
@@ -359,6 +451,7 @@ function createOpenAISseStream(
             return;
           }
         } finally {
+          clearInterval(keepaliveTimer);
           reader.releaseLock();
           try {
             controller.close();
@@ -424,8 +517,13 @@ export async function geminiWebResponses(
     signal,
   );
 
-  if (stream && !hasActiveTools) {
-    return createOpenAISseStream(upstream, modelName, prompt, signal);
+  if (stream) {
+    const declaredToolNames = hasActiveTools
+      ? tools!
+          .map((tool: any) => (tool?.type === "function" ? tool.function?.name : tool?.name))
+          .filter((name: unknown): name is string => typeof name === "string" && Boolean(name))
+      : undefined;
+    return createOpenAISseStream(upstream, modelName, prompt, signal, declaredToolNames);
   }
 
   const rawText = await upstream.text();
@@ -457,71 +555,6 @@ export async function geminiWebResponses(
     prompt,
     text + (toolCalls ? JSON.stringify(toolCalls) : ""),
   );
-
-  if (stream) {
-    const encoder = new TextEncoder();
-    const chunks: string[] = [
-      `data: ${JSON.stringify({
-        id: cid,
-        object: "chat.completion.chunk",
-        created,
-        model: modelName,
-        choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
-      })}\n\n`,
-    ];
-    if (text) {
-      chunks.push(
-        `data: ${JSON.stringify({
-          id: cid,
-          object: "chat.completion.chunk",
-          created,
-          model: modelName,
-          choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
-        })}\n\n`,
-      );
-    }
-    if (toolCalls?.length) {
-      chunks.push(
-        `data: ${JSON.stringify({
-          id: cid,
-          object: "chat.completion.chunk",
-          created,
-          model: modelName,
-          choices: [
-            {
-              index: 0,
-              delta: {
-                tool_calls: toolCalls.map((tc, index) => ({
-                  index,
-                  id: tc.id,
-                  type: "function",
-                  function: tc.function,
-                })),
-              },
-              finish_reason: null,
-            },
-          ],
-        })}\n\n`,
-      );
-    }
-    chunks.push(
-      `data: ${JSON.stringify({
-        id: cid,
-        object: "chat.completion.chunk",
-        created,
-        model: modelName,
-        choices: [{ index: 0, delta: {}, finish_reason: finishReason }],
-        usage,
-      })}\n\n`,
-      "data: [DONE]\n\n",
-    );
-    return new Response(encoder.encode(chunks.join("")), {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache",
-      },
-    });
-  }
 
   return Response.json({
     id: cid,

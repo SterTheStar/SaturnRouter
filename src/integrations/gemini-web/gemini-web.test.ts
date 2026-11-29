@@ -441,13 +441,67 @@ describe("gemini-web client", () => {
       .filter((c) => c.startsWith("data: ") && !c.includes("[DONE]"))
       .map((c) => JSON.parse(c.slice(6)));
 
-    expect(chunks).toHaveLength(3);
+    expect(chunks.length).toBeGreaterThanOrEqual(4);
     expect(chunks[0].choices[0].delta).toEqual({ role: "assistant" });
-    expect(chunks[1].choices[0].delta.tool_calls[0].index).toBe(0);
-    expect(chunks[1].choices[0].delta.tool_calls[0].function.name).toBe("channel_history");
-    expect(chunks[1].choices[0].finish_reason).toBeNull();
-    expect(chunks[2].choices[0].finish_reason).toBe("tool_calls");
-    expect(chunks[2].usage.completion_tokens).toBeGreaterThan(0);
+    const toolNameChunk = chunks.find((c) => c.choices?.[0]?.delta?.tool_calls?.[0]?.function?.name);
+    expect(toolNameChunk.choices[0].delta.tool_calls[0].index).toBe(0);
+    expect(toolNameChunk.choices[0].delta.tool_calls[0].function.name).toBe("channel_history");
+    const streamedArgs = chunks
+      .flatMap((c) => c.choices?.[0]?.delta?.tool_calls ?? [])
+      .map((tc) => tc.function?.arguments ?? "")
+      .join("");
+    expect(JSON.parse(streamedArgs)).toEqual({ limit: 15 });
+    const lastChunk = chunks.at(-1);
+    expect(lastChunk.choices[0].finish_reason).toBe("tool_calls");
+    expect(lastChunk.usage.completion_tokens).toBeGreaterThan(0);
+  });
+
+  test("streams large write tool_calls incrementally across chunks even with nested fences", async () => {
+    const encoder = new TextEncoder();
+    const p1 = '```tool_call\n{\n  "name": "write",\n  "arguments": {\n    "path": "index.html",';
+    const p2 = p1 + '\n    "content": "<h1>Hi</h1>\\n```code```"';
+    const p3 = p2 + '\n  }\n}\n```';
+
+    mockFetch(async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(encoder.encode(")]}'\n" + wrbLine(p1) + "\n"));
+            controller.enqueue(encoder.encode(wrbLine(p2) + "\n"));
+            controller.enqueue(encoder.encode(wrbLine(p3) + "\n"));
+            controller.close();
+          },
+        }),
+        { status: 200 },
+      ));
+
+    const response = await geminiWebResponses(
+      {
+        model: "gemini-auto",
+        messages: [{ role: "user", content: "create index.html" }],
+        tools: [{ type: "function", function: { name: "write", parameters: {} } }],
+        stream: true,
+      },
+      "gemini-auto",
+      null,
+      "https://gemini.test",
+    );
+    const sse = await response.text();
+    const chunks = sse
+      .split("\n\n")
+      .filter((c) => c.startsWith("data: ") && !c.includes("[DONE]"))
+      .map((c) => JSON.parse(c.slice(6)));
+
+    const argDeltas = chunks
+      .flatMap((c) => c.choices?.[0]?.delta?.tool_calls ?? [])
+      .map((tc) => tc.function?.arguments ?? "")
+      .filter(Boolean);
+    expect(argDeltas.length).toBeGreaterThanOrEqual(2);
+    expect(JSON.parse(argDeltas.join(""))).toEqual({
+      path: "index.html",
+      content: "<h1>Hi</h1>\n```code```",
+    });
+    expect(chunks.at(-1).choices[0].finish_reason).toBe("tool_calls");
   });
 
   test("streams incremental deltas as OpenAI SSE", async () => {

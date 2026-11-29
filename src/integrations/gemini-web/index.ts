@@ -30,6 +30,10 @@ export {
   parseCandidateFromWrbLine,
 } from "./gemini-web.canvas";
 export {
+  GeminiWebToolStreamParser,
+  type GeminiWebStreamDelta,
+} from "./gemini-web.stream";
+export {
   cleanGeminiWebText,
   extractTextsFromLine,
   extractGeminiWebResponseText,
