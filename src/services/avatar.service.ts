@@ -18,6 +18,7 @@ const protocolIcons: Partial<Record<ProviderProtocol, string>> = {
   openfree: "https://opencode.ai/favicon.ico",
   "claude-agent": "/api/media/avatars/presets/anthropic.png",
   deepai: "/api/media/avatars/presets/deepai.svg",
+  "gemini-web": "/api/media/avatars/presets/gemini-web.svg",
 };
 
 export interface ParsedAvatar {

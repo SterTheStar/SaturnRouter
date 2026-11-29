@@ -20,4 +20,10 @@ describe("credential validation", () => {
     expect(() => validateCredential("codex", "codex")).toThrow("access_token");
     expect(() => validateCredential("antigravity", "antigravity", undefined, { accessToken: "a" })).toThrow("refresh_token");
   });
+
+  test("accepts anonymous or cookie credentials for gemini-web", () => {
+    expect(() => validateCredential("gemini-web", "api_key", "cookie")).toThrow(CredentialValidationError);
+    expect(validateCredential("gemini-web", "gemini-web", "", { allowEmptySecret: true }).valid).toBe(true);
+    expect(validateCredential("gemini-web", "gemini-web", "SID=1; SAPISID=s").valid).toBe(true);
+  });
 });

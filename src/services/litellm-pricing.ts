@@ -37,6 +37,7 @@ const PROVIDER_KEYS: Record<string, string[]> = {
   antigravity: ["gemini", "vertex_ai", "google"],
   codex: ["openai"],
   chatgpt: ["openai"],
+  "gemini-web": ["gemini", "google"],
 };
 
 let catalog: Record<string, CatalogEntry> | null = null;

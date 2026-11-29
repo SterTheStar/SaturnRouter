@@ -32,7 +32,7 @@ import {
 
 function defaultBillingForTemplate(template: ProviderTemplate | null): ProviderBillingType {
   if (!template) return "pay_as_you_go";
-  if (template.protocol === "openfree") return "free";
+  if (template.protocol === "openfree" || template.protocol === "gemini-web") return "free";
   const normName = template.name.toLowerCase();
   if (
     template.protocol === "antigravity" ||
@@ -457,6 +457,8 @@ export default function AddProviderModal({
     const hasCredentialToVerify =
       selectedType?.protocol === "chatgpt"
         ? Boolean(cookieFile)
+        : selectedType?.protocol === "gemini-web"
+          ? Boolean(authCode.trim()) && !cookieFile
         : selectedType?.protocol === "freebuff" ||
             selectedType?.protocol === "qwen" ||
             selectedType?.protocol === "atomesus" ||
@@ -486,7 +488,8 @@ export default function AddProviderModal({
           ...(selectedType?.protocol === "freebuff" ||
           selectedType?.protocol === "qwen" ||
           selectedType?.protocol === "atomesus" ||
-          selectedType?.protocol === "perch"
+          selectedType?.protocol === "perch" ||
+          selectedType?.protocol === "gemini-web"
             ? { auth_code: authCode }
             : selectedType?.protocol === "conol"
               ? { secret: authCode, account_id: conolParsedAccountId }
@@ -506,7 +509,8 @@ export default function AddProviderModal({
             : selectedType?.protocol === "freebuff" ||
                 selectedType?.protocol === "qwen" ||
                 selectedType?.protocol === "atomesus" ||
-                selectedType?.protocol === "perch"
+                selectedType?.protocol === "perch" ||
+                selectedType?.protocol === "gemini-web"
               ? (authCode.trim() ? { auth_code: authCode } : {})
               : selectedType?.protocol === "conol"
                 ? { secret: authCode, account_id: conolParsedAccountId }
@@ -516,8 +520,8 @@ export default function AddProviderModal({
         avatar: await resolveAvatarPayload(),
       });
 
-      if (selectedType?.protocol === "chatgpt" && cookieFile) {
-        await providers.uploadCookies(created.id, cookieFile);
+      if ((selectedType?.protocol === "chatgpt" || selectedType?.protocol === "gemini-web") && cookieFile) {
+        await providers.uploadCookies(created.id, cookieFile, selectedType.protocol === "gemini-web" ? "Gemini Web cookies" : "ChatGPT cookies");
       }
 
       invalidateProviders();

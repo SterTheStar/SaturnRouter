@@ -12,7 +12,7 @@ export function defaultBillingTypeForProvider(protocol: string, name?: string, b
   const normName = (name || "").toLowerCase();
   const normUrl = (baseUrl || "").toLowerCase();
 
-  if (normProto === "openfree") return "free";
+  if (normProto === "openfree" || normProto === "gemini-web") return "free";
   if (
     normProto === "antigravity" ||
     normProto === "codex" ||
@@ -280,6 +280,8 @@ export const providerService = {
                   ? "Claude Code login"
         : protocol === "deepai"
           ? "DeepAI Code account"
+        : protocol === "gemini-web"
+          ? "Gemini Web session"
                 : "Default API key",
       protocol === "codex"
         ? "codex"
@@ -301,6 +303,8 @@ export const providerService = {
                  ? "openfree"
                : protocol === "claude-agent"
                  ? "claude-agent"
+               : protocol === "gemini-web"
+                 ? "gemini-web"
                : "api_key",
       protocol === "antigravity" ? null : encryptedApiKey,
       input.account_id ?? null,
@@ -336,7 +340,7 @@ export const providerService = {
       }
       if (automatic && input.protocol !== undefined) {
         validateCredential(protocol, automatic.kind, secret, {
-          allowEmptySecret: protocol === "perch" || protocol === "deepai",
+          allowEmptySecret: protocol === "perch" || protocol === "deepai" || protocol === "gemini-web",
         });
       } else {
         validateCredential(protocol, expectedKind, secret, {

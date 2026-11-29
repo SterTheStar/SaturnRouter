@@ -30,6 +30,7 @@ describe("Subscription & Pay-As-You-Go Billing Support", () => {
     expect(defaultBillingTypeForProvider("openai", "Deepcode Enterprise")).toBe("subscription");
     expect(defaultBillingTypeForProvider("openai", "My Custom Provider", "https://api.deepcode.ai/v1")).toBe("subscription");
     expect(defaultBillingTypeForProvider("openfree")).toBe("free");
+    expect(defaultBillingTypeForProvider("gemini-web")).toBe("free");
     expect(defaultBillingTypeForProvider("openai")).toBe("pay_as_you_go");
     expect(defaultBillingTypeForProvider("anthropic")).toBe("pay_as_you_go");
   });

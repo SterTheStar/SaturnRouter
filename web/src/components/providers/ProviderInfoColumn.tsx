@@ -22,6 +22,7 @@ import {
   PerchGuide,
   DeepAIGuide,
   ChatGptCookiesGuide,
+  GeminiWebGuide,
   OAuthInfoGuide,
 } from "./ProviderGuides";
 
@@ -85,6 +86,7 @@ export function ProviderInfoColumn({
     conol: "Conol.ai Agent API",
     perch: "Perch AI CLI",
     freebuff: "Freebuff Gateway",
+    "gemini-web": "Google Gemini Web",
   };
 
   const normalizeUrl = (url?: string) => (url ? url.trim().replace(/\/+$/, "").toLowerCase() : "");
@@ -212,6 +214,7 @@ export function ProviderInfoColumn({
         {template.protocol === "perch" && <PerchGuide />}
         {template.protocol === "deepai" && <DeepAIGuide />}
         {template.protocol === "chatgpt" && <ChatGptCookiesGuide />}
+        {template.protocol === "gemini-web" && <GeminiWebGuide />}
         {isOAuth && template.protocol !== "deepai" && (
           <OAuthInfoGuide protocol={template.protocol as any} />
         )}

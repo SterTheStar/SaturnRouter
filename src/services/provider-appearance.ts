@@ -12,7 +12,8 @@ export type ProviderProtocol =
   | "perch"
   | "openfree"
   | "claude-agent"
-  | "deepai";
+  | "deepai"
+  | "gemini-web";
 
 export function isOpenAICompatibleProtocol(protocol: ProviderProtocol | string): boolean {
   return protocol === "openai" || protocol === "openai-responses";

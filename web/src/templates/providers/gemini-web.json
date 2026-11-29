@@ -1,0 +1,13 @@
+{
+  "id": "gemini-web",
+  "name": "Gemini Web",
+  "protocol": "gemini-web",
+  "description": "Google Gemini web access (Auto, 4 Hydrogen free tier, plus 4 Neon and 4 Carbon with a Google subscription cookie).",
+  "website": "https://gemini.google.com",
+  "docsUrl": "https://gemini.google.com",
+  "placeholder": "https://gemini.google.com",
+  "logo": "/api/media/avatars/presets/gemini-web.svg",
+  "preset": false,
+  "category": "official",
+  "integrationType": "web-session"
+}

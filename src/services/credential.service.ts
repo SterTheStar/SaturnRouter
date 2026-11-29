@@ -4,7 +4,7 @@ import { logger } from "../logger";
 import { validateCredential } from "./credential-validation";
 import type { ProviderProtocol } from "./provider-appearance";
 
-export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent";
+export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web";
 export type CredentialMode = "fixed" | "round_robin" | "failover";
 
 export interface ProviderCredential {
@@ -109,7 +109,8 @@ export const credentialService = {
         credential.kind === "openfree"
           ? Boolean(credential.secret)
           : credential.kind === "perch" ||
-            credential.kind === "claude-agent"
+            credential.kind === "claude-agent" ||
+            credential.kind === "gemini-web"
             ? true
             : Boolean(credential.access_token),
       account_id: credential.account_id,
@@ -323,6 +324,8 @@ export const credentialService = {
                   ? `${alias}.kind IN ('claude-agent', 'api_key')`
                 : provider?.protocol === "deepai"
                   ? `${alias}.kind = 'api_key' AND ${alias}.secret IS NOT NULL`
+                : provider?.protocol === "gemini-web"
+                  ? `${alias}.kind = 'gemini-web'`
                 : `${alias}.kind = 'api_key' AND (${alias}.secret IS NOT NULL OR NOT EXISTS (SELECT 1 FROM provider_credentials configured WHERE configured.provider_id = ${alias}.provider_id AND configured.kind = 'api_key' AND configured.is_active = 1 AND configured.secret IS NOT NULL))`;
     if (mode === "fixed" && fixedId) {
       const raw = db

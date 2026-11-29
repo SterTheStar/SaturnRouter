@@ -190,6 +190,25 @@ export function ChatGptCookiesGuide() {
   );
 }
 
+export function GeminiWebGuide() {
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 font-normal text-foreground">
+        <RiInformationLine className="size-4 shrink-0 text-muted-foreground" />
+        <span>Gemini Web authentication (optional)</span>
+      </div>
+      <ol className="list-inside list-decimal space-y-1 text-muted-foreground">
+        <li>Leave cookies blank to use anonymous access immediately (Auto free tier; sync automatically detects unlocked models).</li>
+        <li>Sign in to <a href="https://gemini.google.com" target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">gemini.google.com</a> for <strong>4 Hydrogen</strong>, <strong>4 Neon</strong>, and <strong>4 Carbon</strong> according to your Google subscription plan.</li>
+        <li>Paste a <code>Cookie</code> header (<code>SID=...; SAPISID=...; __Secure-1PSID=...</code>), paste <code>gemini-auth.json</code>, or upload a Netscape <code>cookies.txt</code> file.</li>
+      </ol>
+      <p className="text-[11px] text-muted-foreground">
+        SaturnRouter automatically refreshes page XSRF tokens (<code>SNlM0e</code>) and build labels (<code>cfb2h</code>) and encrypts stored cookies at rest.
+      </p>
+    </div>
+  );
+}
+
 export function OAuthInfoGuide({ protocol }: { protocol: "codex" | "antigravity" | "deepai" }) {
   const providerTitle =
     protocol === "codex"

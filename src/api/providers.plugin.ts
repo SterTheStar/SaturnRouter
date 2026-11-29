@@ -15,6 +15,13 @@ import { credentialKindForProtocol, validateCredential } from "../services/crede
 import type { ProviderProtocol } from "../services/provider-appearance";
 import { anthropicEndpoint } from "../clients/anthropic";
 import { deepaiAuthService, deepaiModels, deepaiUsage } from "../integrations/deepai";
+import {
+  geminiWebValidate,
+  getGeminiWebPageTokens,
+  normalizeGeminiWebAuth,
+  parseGeminiWebCookies,
+  serializeGeminiWebSecret,
+} from "../integrations/gemini-web";
 import { serializeProvider } from "./serializers";
 
 export const providersPlugin = (app: Elysia) =>
@@ -46,7 +53,11 @@ export const providersPlugin = (app: Elysia) =>
         const secret = body.api_key ?? body.auth_code ?? body.secret;
         try {
           const kind = credentialKindForProtocol(protocol);
-          validateCredential(protocol, kind, secret, { accountId: body.account_id, allowIncompleteOAuth: protocol === "deepai" || protocol !== "conol" });
+          validateCredential(protocol, kind, secret, {
+            accountId: body.account_id,
+            allowIncompleteOAuth: protocol === "deepai" || protocol !== "conol",
+            allowEmptySecret: protocol === "perch" || protocol === "gemini-web",
+          });
           const provider = {
             id: "validation",
             name: "validation",
@@ -65,6 +76,8 @@ export const providersPlugin = (app: Elysia) =>
             await conolValidate(credential, provider.base_url);
           } else if (protocol === "perch") {
             await perchValidate(credential, provider.base_url);
+          } else if (protocol === "gemini-web") {
+            await geminiWebValidate(credential, provider.base_url);
           } else if (protocol === "chatgpt") {
             const models = await chatgptModels(credential, { strict: true, baseUrl: provider.base_url });
             if (!models.length) throw new Error("ChatGPT returned no models");
@@ -101,7 +114,7 @@ export const providersPlugin = (app: Elysia) =>
       {
         body: t.Object({
           base_url: t.String({ minLength: 1 }),
-           protocol: t.Optional(t.Union([t.Literal("openai"), t.Literal("openai-responses"), t.Literal("anthropic"), t.Literal("codex"), t.Literal("chatgpt"), t.Literal("antigravity"), t.Literal("freebuff"), t.Literal("qwen"), t.Literal("atomesus"), t.Literal("conol"), t.Literal("perch"), t.Literal("openfree"), t.Literal("claude-agent"), t.Literal("deepai")])),
+           protocol: t.Optional(t.Union([t.Literal("openai"), t.Literal("openai-responses"), t.Literal("anthropic"), t.Literal("codex"), t.Literal("chatgpt"), t.Literal("antigravity"), t.Literal("freebuff"), t.Literal("qwen"), t.Literal("atomesus"), t.Literal("conol"), t.Literal("perch"), t.Literal("openfree"), t.Literal("claude-agent"), t.Literal("deepai"), t.Literal("gemini-web")])),
           api_key: t.Optional(t.String()),
           auth_code: t.Optional(t.String()),
           secret: t.Optional(t.String()),
@@ -185,6 +198,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("openfree"),
               t.Literal("claude-agent"),
               t.Literal("deepai"),
+              t.Literal("gemini-web"),
             ]),
           ),
           credential_mode: t.Optional(
@@ -251,6 +265,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("openfree"),
               t.Literal("claude-agent"),
               t.Literal("deepai"),
+              t.Literal("gemini-web"),
             ]),
           ),
           credential_mode: t.Optional(
@@ -290,7 +305,7 @@ export const providersPlugin = (app: Elysia) =>
           !credential ||
           credential.provider_id !== id ||
             credential.kind === "chatgpt" ||
-            credential.kind !== "api_key" && credential.kind !== "freebuff" && credential.kind !== "qwen" && credential.kind !== "atomesus" && credential.kind !== "conol" && credential.kind !== "perch" && credential.kind !== "claude-agent"
+            credential.kind !== "api_key" && credential.kind !== "freebuff" && credential.kind !== "qwen" && credential.kind !== "atomesus" && credential.kind !== "conol" && credential.kind !== "perch" && credential.kind !== "claude-agent" && credential.kind !== "gemini-web"
         ) {
           set.status = 404;
           return { error: "Credential secret not found" };
@@ -306,16 +321,50 @@ export const providersPlugin = (app: Elysia) =>
           set.status = 404;
           return { error: "Provider not found" };
         }
-        if (provider.protocol !== "chatgpt") {
+        if (provider.protocol !== "chatgpt" && provider.protocol !== "gemini-web") {
           set.status = 400;
-          return { error: "Cookie uploads are only supported for ChatGPT" };
+          return { error: "Cookie uploads are only supported for ChatGPT and Gemini Web" };
         }
         try {
           const form = await request.formData();
           const file = form.get("file");
           if (!(file instanceof File)) throw new Error("A cookies.txt file is required");
           if (file.name && !/cookies\.txt$/i.test(file.name)) throw new Error("Only cookies.txt files are accepted");
-          const cookieHeader = parseChatGptCookies(await file.arrayBuffer().then((buffer) => new Uint8Array(buffer)));
+          const bytes = await file.arrayBuffer().then((buffer) => new Uint8Array(buffer));
+          if (provider.protocol === "gemini-web") {
+            const cookie = parseGeminiWebCookies(bytes);
+            const auth = normalizeGeminiWebAuth({ secret: cookie });
+            if (!auth.sapisid) {
+              throw new Error("Google cookies.txt is missing SAPISID. Export cookies while signed into gemini.google.com.");
+            }
+            const tokens = await getGeminiWebPageTokens(auth, provider.base_url, {
+              forceRefresh: true,
+              strict: false,
+            });
+            const serialized = serializeGeminiWebSecret({
+              cookie,
+              sapisid: auth.sapisid,
+              xsrfToken: tokens.xsrfToken,
+              geminiBl: tokens.geminiBl,
+            });
+            const label = typeof form.get("label") === "string" && form.get("label")
+              ? String(form.get("label"))
+              : file.name || "Gemini Web cookies";
+            const existingCredentials = credentialService.findAll(id);
+            if (existingCredentials.length === 1 && existingCredentials[0].label === "Gemini Web session") {
+              const first = credentialService.findById(existingCredentials[0].id);
+              if (first && !first.secret) {
+                return credentialService.update(first.id, { label, secret: serialized });
+              }
+            }
+            return credentialService.create({
+              provider_id: id,
+              label,
+              kind: "gemini-web",
+              secret: serialized,
+            });
+          }
+          const cookieHeader = parseChatGptCookies(bytes);
           const validated = await chatgptModels({ cookieHeader }, { strict: true, baseUrl: provider.base_url });
           if (!validated.length) throw new Error("ChatGPT returned no models");
           return credentialService.create({
@@ -367,6 +416,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("perch"),
               t.Literal("openfree"),
               t.Literal("claude-agent"),
+              t.Literal("gemini-web"),
             ]),
           ),
           secret: t.Optional(t.String()),
@@ -413,6 +463,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("perch"),
               t.Literal("openfree"),
               t.Literal("claude-agent"),
+              t.Literal("gemini-web"),
             ]),
           ),
           secret: t.Optional(t.Union([t.String(), t.Null()])),

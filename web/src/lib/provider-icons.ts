@@ -13,6 +13,7 @@ const protocolIcons: Partial<Record<string, string>> = {
   perch: "https://app.perchai.app/favicon.ico",
   openfree: "https://opencode.ai/favicon.ico",
   deepai: "/api/media/avatars/presets/deepai.svg",
+  "gemini-web": "/api/media/avatars/presets/gemini-web.svg",
 };
 
 /** Google favicon service URL for the host of an endpoint, or null when it cannot be parsed. */

@@ -363,7 +363,33 @@ export function ProviderAuthForm({
           </div>
         )}
 
-        {!isOAuth && template.protocol !== "openfree" && template.protocol !== "conol" && template.protocol !== "chatgpt" && (
+        {template.protocol === "gemini-web" && (
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="provider-key" className="text-xs">Google Cookie header or gemini-auth.json (optional)</Label>
+              <Input
+                id="provider-key"
+                type="password"
+                value={authCode}
+                onChange={(e) => setAuthCode(e.target.value)}
+                placeholder="Optional: leave blank for anonymous, or paste Cookie / JSON"
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="provider-cookies" className="text-xs">Or upload cookies.txt (Netscape format, optional)</Label>
+              <Input
+                id="provider-cookies"
+                type="file"
+                accept=".txt,text/plain"
+                onChange={(e) => setCookieFile(e.target.files?.[0] ?? null)}
+                className="text-xs"
+              />
+            </div>
+          </div>
+        )}
+
+        {!isOAuth && template.protocol !== "openfree" && template.protocol !== "conol" && template.protocol !== "chatgpt" && template.protocol !== "gemini-web" && (
           <div className="space-y-1.5">
             <Label htmlFor="provider-key" className="text-xs">
               {template.protocol === "atomesus"

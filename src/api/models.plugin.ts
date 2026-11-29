@@ -43,6 +43,7 @@ import { convertResponse } from "../sdk/protocol-converter";
 import { upstreamProviderHeaders } from "../services/provider-headers";
 import { getLiteLLMPricing, refreshLiteLLMPricing, getLiteLLMModelInfo } from "../services/litellm-pricing";
 import { deepaiModels, deepaiTest } from "../integrations/deepai";
+import { geminiWebModels, geminiWebTest } from "../integrations/gemini-web";
 import { isFreeModel } from "../services/model-billing.helper";
 import { isMediaOnlyModel, testMediaModel } from "../services/media-test.service";
 
@@ -564,6 +565,27 @@ export const modelsPlugin = (app: Elysia) =>
             return { success: true, models_found: selected.length, message: `Synced ${selected.length} Perch models from ${provider.name}` };
           }
 
+          if (provider.protocol === "gemini-web") {
+            const credential =
+              credentialService.select(
+                provider.id,
+                provider.credential_mode,
+                provider.fixed_credential_id,
+              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+            const available = await geminiWebModels(credential, provider.base_url);
+            if (query.preview === true) return await preview(available);
+            const selected = selectModels(available);
+            for (const model of selected)
+              saveSyncedModel({
+                provider_id: id,
+                model_id: model.id,
+                display_name: model.display_name,
+                is_manual: 0,
+                ...await resolveModelMetadata(provider.protocol, model.id, model),
+              });
+            return { success: true, models_found: selected.length, message: `Synced ${selected.length} Gemini Web models from ${provider.name}` };
+          }
+
           if (provider.protocol === "conol") {
             const credential =
               credentialService.select(
@@ -830,6 +852,8 @@ export const modelsPlugin = (app: Elysia) =>
                      ? await conolTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "perch"
                      ? await perchTest(model.model_id, credential, provider.base_url)
+                   : provider.protocol === "gemini-web"
+                     ? await geminiWebTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "deepai"
                      ? await deepaiTest(model.model_id, credential.secret ?? "")
               : provider.protocol === "chatgpt"

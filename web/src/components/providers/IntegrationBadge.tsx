@@ -16,10 +16,12 @@ export function resolveIntegrationType(template: ProviderTemplate): IntegrationT
     template.protocol === "atomesus" ||
     template.protocol === "conol" ||
     template.protocol === "chatgpt" ||
+    template.protocol === "gemini-web" ||
     template.id === "qwen" ||
     template.id === "atomesus" ||
     template.id === "conol" ||
-    template.id === "chatgpt"
+    template.id === "chatgpt" ||
+    template.id === "gemini-web"
   ) {
     return "web-session";
   }
