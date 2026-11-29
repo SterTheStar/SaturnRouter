@@ -121,34 +121,10 @@ export function messagesToPrompt(
   tools?: any[],
   toolChoice?: unknown,
 ): { prompt: string; images: GeminiWebImageRef[] } {
-  const parts: string[] = [];
+  const systemParts: string[] = [];
+  const conversationParts: string[] = [];
   const images: GeminiWebImageRef[] = [];
   const toolNamesById = new Map<string, string>();
-
-  if (Array.isArray(tools) && tools.length > 0 && toolChoice !== "none") {
-    const toolDefs = tools.map((tool) => {
-      const fn = tool?.type === "function" ? (tool.function ?? tool) : tool;
-      return {
-        name: fn?.name ?? tool?.name ?? "",
-        description: fn?.description ?? tool?.description ?? "",
-        parameters: fn?.parameters ?? tool?.parameters ?? {},
-      };
-    });
-    if (toolDefs.length > 0) {
-      const constraint = buildToolChoiceInstruction(toolChoice);
-      parts.push(
-        "# Tool Use\n\n" +
-          "You have access to the following tools. To invoke a tool, you MUST emit a fenced ```tool_call JSON block:\n" +
-          '```tool_call\n{"name": "func_name", "arguments": {...}}\n```\n' +
-          "Rules:\n" +
-          "- When calling tools, output ONLY the ```tool_call block(s).\n" +
-          "- Never output plain-text tool syntax like `func arg=val` without a ```tool_call JSON block.\n" +
-          "- `arguments` must be a JSON object.\n\n" +
-          `Available tools:\n${JSON.stringify(toolDefs, null, 2)}` +
-          constraint,
-      );
-    }
-  }
 
   for (const msg of messages ?? []) {
     if (!msg || typeof msg !== "object") continue;
@@ -156,7 +132,7 @@ export function messagesToPrompt(
     const textContent = formatMessageText(msg.content ?? "", images);
 
     if (role === "system" || role === "developer") {
-      if (textContent) parts.push(`[System instruction]: ${textContent}`);
+      if (textContent) systemParts.push(`[System instruction]: ${textContent}`);
     } else if (role === "assistant") {
       if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
         const tcStrings = msg.tool_calls.map((tc: any) => {
@@ -171,21 +147,54 @@ export function messagesToPrompt(
             "```"
           );
         });
-        parts.push(`[Assistant]: ${textContent}\n${tcStrings.join("\n")}`.trim());
+        conversationParts.push(`[Assistant]: ${textContent}\n${tcStrings.join("\n")}`.trim());
       } else if (textContent) {
-        parts.push(`[Assistant]: ${textContent}`);
+        conversationParts.push(`[Assistant]: ${textContent}`);
       }
     } else if (role === "tool") {
       const resolvedName =
         (typeof msg.name === "string" && msg.name.trim()) ||
         (typeof msg.tool_call_id === "string" ? toolNamesById.get(msg.tool_call_id) : undefined) ||
         "tool";
-      parts.push(`[Tool result for ${resolvedName}]: ${textContent}`);
+      conversationParts.push(`[Tool result for ${resolvedName}]: ${textContent}`);
     } else if (textContent) {
-      parts.push(textContent);
+      conversationParts.push(textContent);
     }
   }
 
+  let toolSection = "";
+  let toolReminder = "";
+  if (Array.isArray(tools) && tools.length > 0 && toolChoice !== "none") {
+    const toolDefs = tools.map((tool) => {
+      const fn = tool?.type === "function" ? (tool.function ?? tool) : tool;
+      return {
+        name: fn?.name ?? tool?.name ?? "",
+        description: fn?.description ?? tool?.description ?? "",
+        parameters: fn?.parameters ?? tool?.parameters ?? {},
+      };
+    });
+    if (toolDefs.length > 0) {
+      const constraint = buildToolChoiceInstruction(toolChoice);
+      const toolNames = toolDefs.map((t) => t.name).filter(Boolean).join(", ");
+      toolSection =
+        "# Tool Use (CRITICAL)\n\n" +
+        "You MUST use the external tools below to perform actions (such as creating/editing/reading files or running commands) instead of pasting full code or raw JSON in chat.\n" +
+        "To invoke a tool, output ONLY a fenced ```tool_call JSON block in this exact schema:\n" +
+        '```tool_call\n{"name": "func_name", "arguments": {...}}\n```\n' +
+        "Rules:\n" +
+        '- Always include both `"name"` and `"arguments"` (as a JSON object).\n' +
+        "- Never output bare JSON like `{\"path\": ...}` without `\"name\"` or outside ```tool_call.\n" +
+        "- Do NOT output the file contents as plain markdown when the user asks you to create/save a file — call `write`.\n\n" +
+        `Available tools:\n${JSON.stringify(toolDefs, null, 2)}` +
+        constraint;
+      toolReminder =
+        `[Tool Call Format Reminder: Available tools: ${toolNames}. ` +
+        `If the request asks to create, edit, inspect, or run something, respond with a \`\`\`tool_call block containing {"name": "<tool_name>", "arguments": {...}}. ` +
+        `Always include "name" and "arguments".]`;
+    }
+  }
+
+  const parts = [...systemParts, toolSection, ...conversationParts, toolReminder];
   return {
     prompt: parts.filter(Boolean).join("\n\n"),
     images,
