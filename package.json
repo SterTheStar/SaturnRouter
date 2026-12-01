@@ -1,6 +1,6 @@
 {
   "name": "saturn",
-  "version": "0.2.4-beta",
+  "version": "0.2.5-beta",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,6 +11,7 @@
     "start": "bun index.ts",
     "version:sync": "bun scripts/sync-version.ts",
     "version:bump": "bun scripts/bump-version.ts",
+    "openrouter:sync": "bun scripts/openrouter-catalog/sync.ts",
     "postinstall": "cd web && bun install"
   },
   "dependencies": {
