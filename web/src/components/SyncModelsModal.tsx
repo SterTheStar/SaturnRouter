@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { RiCheckLine as Check, RiCheckboxMultipleBlankLine as DeselectAll, RiCheckboxMultipleLine as SelectAll, RiGiftLine as Free, RiRefreshLine as Reset, RiSearchLine as Search } from "@remixicon/react";
+import { RiAttachmentLine as FilesIcon, RiBrainLine as ReasoningIcon, RiChat1Line as ChatIcon, RiCheckLine as Check, RiCheckboxMultipleBlankLine as DeselectAll, RiCheckboxMultipleLine as SelectAll, RiDatabase2Line as EmbeddingIcon, RiEyeLine as VisionIcon, RiGiftLine as Free, RiGitBranchLine as DecisionIcon, RiImageLine as ImageIcon, RiMicLine as AudioInputIcon, RiMusicLine as AudioOutputIcon, RiRefreshLine as Reset, RiSearchLine as Search, RiTextDirectionL as ContextIcon, RiToolsLine as ToolsIcon, RiVideoLine as VideoIcon, RiVoiceprintLine as VoiceIcon } from "@remixicon/react";
 import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -13,10 +14,15 @@ export type SyncModelItem = {
   id: string;
   display_name: string;
   model_type?: ModelType;
+  input_modalities?: string[];
+  output_modalities?: string[];
+  context_window?: number | null;
+  max_output_tokens?: number | null;
   is_free: boolean;
   is_existing: boolean;
   pricing?: CatalogPricing | null;
   capabilities?: Partial<ModelCapabilities>;
+  catalog_source?: string | null;
 };
 
 const formatUsd = (value: number) => new Intl.NumberFormat(undefined, {
@@ -31,11 +37,67 @@ function priceLabel(pricing: CatalogPricing): string {
   return rates.map((rate) => `${rate.label}: ${formatUsd(rate.display_usd)} / ${rate.display_unit}`).join(" · ");
 }
 
+const categoryIcons: Record<string, typeof ChatIcon> = {
+  chat: ChatIcon,
+  image: ImageIcon,
+  tts: AudioInputIcon,
+  stt: VoiceIcon,
+  video: VideoIcon,
+  embedding: EmbeddingIcon,
+  systemone: DecisionIcon,
+};
+
+const capabilityIcons: Record<string, typeof ChatIcon> = {
+  reasoning: ReasoningIcon,
+  tools: ToolsIcon,
+  vision: VisionIcon,
+  audio_input: AudioInputIcon,
+  audio_output: AudioOutputIcon,
+  video: VideoIcon,
+  image_generation: ImageIcon,
+  text_to_speech: VoiceIcon,
+  video_generation: VideoIcon,
+  attachments: FilesIcon,
+};
+
+const modalityIcons: Record<string, typeof ChatIcon> = {
+  text: ChatIcon,
+  image: ImageIcon,
+  audio: AudioInputIcon,
+  speech: VoiceIcon,
+  video: VideoIcon,
+  file: FilesIcon,
+  embedding: EmbeddingIcon,
+};
+
+function formatContextWindow(value: number | null | undefined): string | null {
+  if (value == null) return null;
+  if (value >= 1_000_000) return `${Number((value / 1_000_000).toFixed(1))}M`;
+  if (value >= 1_000) return `${Math.round(value / 1_000)}K`;
+  return value.toLocaleString();
+}
+
+function ModalLine({ label, value }: { label: string; value: string }) {
+  return <p className="flex items-baseline justify-between gap-4"><span className="text-tertiary">{label}</span><span className="text-right text-foreground">{value}</span></p>;
+}
+
 function ModelSourceDetails({ model }: { model: SyncModelItem }) {
+  const supportedCapabilities = Object.entries(model.capabilities ?? {}).filter(([, value]) => value === true).map(([key]) => key.replaceAll("_", " "));
   return (
-    <div className="space-y-1">
-      <p className="font-normal text-foreground">Model details</p>
-      <p className="font-mono text-tertiary">{model.id}</p>
+    <div className="space-y-2">
+      <div>
+        <p className="font-normal text-foreground">{model.display_name}</p>
+        <p className="break-all font-mono text-[11px] text-tertiary">{model.id}</p>
+      </div>
+      <div className="space-y-1 border-t border-border pt-2">
+        <ModalLine label="Type" value={model.model_type ?? "chat"} />
+        {model.input_modalities?.length ? <ModalLine label="Input" value={model.input_modalities.join(", ")} /> : null}
+        {model.output_modalities?.length ? <ModalLine label="Output" value={model.output_modalities.join(", ")} /> : null}
+        {model.context_window != null && <ModalLine label="Context" value={`${formatContextWindow(model.context_window)} tokens`} />}
+        {model.max_output_tokens != null && <ModalLine label="Max output" value={`${formatContextWindow(model.max_output_tokens)} tokens`} />}
+        {supportedCapabilities.length > 0 && <ModalLine label="Capabilities" value={supportedCapabilities.join(", ")} />}
+        {model.catalog_source && <ModalLine label="Metadata" value={model.catalog_source} />}
+      </div>
       {model.is_free && <p className="text-success font-medium">Free model ($0.00)</p>}
       {model.is_existing && <p className="text-muted-foreground">Already configured</p>}
       {model.is_free ? null : model.pricing ? <>{model.pricing.rates.map((rate) => <p key={rate.field} className="text-muted-foreground">{rate.label}: {formatUsd(rate.display_usd)} / {rate.display_unit}</p>)}</> : <p className="text-tertiary">No LiteLLM catalog price found</p>}
@@ -134,7 +196,7 @@ export default function SyncModelsModal({
   return (
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="gap-3 sm:max-w-2xl">
+        <DialogContent className="gap-3 sm:max-w-4xl">
         <DialogHeader className="pr-8">
           <DialogTitle className="text-base font-normal tracking-tight text-foreground">Synchronize provider models</DialogTitle>
           <DialogDescription>Select models by type. Existing models stay unchanged unless reset is enabled.</DialogDescription>
@@ -212,13 +274,16 @@ export default function SyncModelsModal({
               <strong className="font-mono font-normal text-foreground">{selectedSelectable.length}</strong> selected of {selectable.length}
             </span>
           </div>
-          <div className="max-h-72 overflow-y-auto rounded-xl border border-border">
+          <div className="grid max-h-[28rem] gap-2 overflow-y-auto px-0.5 py-1 sm:grid-cols-2">
             {visible.map((model) => {
               const disabled = (freeOnly && !model.is_free) || (resetExisting && !model.is_existing);
               const checked = selected.has(model.id);
+              const context = formatContextWindow(model.context_window);
+              const capabilities = Object.entries(model.capabilities ?? {}).filter(([, value]) => value === true).slice(0, 3).map(([key]) => key.replaceAll("_", " "));
               return (
-                <div
+                <Card
                   key={model.id}
+                  size="sm"
                   role="checkbox"
                   aria-checked={checked}
                   aria-disabled={disabled}
@@ -236,33 +301,55 @@ export default function SyncModelsModal({
                       toggle(model.id);
                     }
                   }}
-                  className={`flex w-full items-center gap-2 border-b border-border px-3 py-2.5 text-left transition-colors last:border-b-0 ${disabled ? "cursor-not-allowed bg-background/60 opacity-50" : "cursor-pointer hover:bg-accent/60 focus-visible:bg-accent/60 focus-visible:outline-none"}`}
+                  className={`cursor-pointer gap-2 overflow-visible py-3 px-3 text-left transition-colors ${checked ? "border-primary/60 bg-primary/5" : ""} ${disabled ? "cursor-not-allowed opacity-50" : "hover:border-border-strong hover:bg-accent/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"}`}
                 >
-                  <span className={`flex size-4 shrink-0 items-center justify-center rounded-md border transition-colors ${checked ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-background"} ${disabled ? "border-border bg-surface" : ""}`}>
-                    {checked && <Check className="size-3" />}
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
-                    <span className="flex min-w-0 flex-1 items-baseline gap-2">
-                      <span className="shrink-0 truncate text-sm font-normal text-foreground">{model.display_name}</span>
-                      <span className="hidden min-w-0 truncate font-mono text-[11px] text-tertiary sm:block">{model.id}</span>
+                  <div className="flex items-start gap-2">
+                    <span className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-md border transition-colors ${checked ? "border-primary bg-primary text-primary-foreground" : "border-border-strong bg-background"} ${disabled ? "border-border bg-surface" : ""}`}>
+                      {checked && <Check className="size-3" />}
                     </span>
-                    <span className="flex min-w-0 items-center gap-1.5 sm:shrink-0">
-                      <span className="flex shrink-0 items-center gap-1">
-                        {modelCategories(model).map((item) => <Badge key={item} variant="outline" className="border-border bg-overlay px-1.5 py-0 text-[10px] text-muted-foreground">{modelCategoryBadge(item)}</Badge>)}
-                      </span>
-                      <span className="min-w-0 truncate text-xs text-tertiary sm:max-w-40" title={model.is_free ? "Free ($0.00)" : model.pricing ? priceLabel(model.pricing) : "No LiteLLM catalog price found"}>
-                        {model.is_free ? "Free ($0.00)" : model.pricing ? priceLabel(model.pricing) : "No catalog price"}
-                      </span>
-                    </span>
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-normal text-foreground" title={model.display_name}>{model.display_name}</p>
+                          <p className="truncate font-mono text-[11px] text-muted-foreground" title={model.id}>{model.id}</p>
+                        </div>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <div className="flex items-center gap-1">
+                            {modelCategories(model).map((item) => {
+                              const Icon = categoryIcons[item];
+                              return <Badge key={item} variant="outline" className="gap-1 border-border px-1.5 py-0 text-[10px] text-muted-foreground">{Icon && <Icon className="size-3" />}{modelCategoryBadge(item)}</Badge>;
+                            })}
+                          </div>
+                          {model.is_existing && <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Existing</Badge>}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1">
+                    {model.input_modalities?.map((modality) => {
+                      const Icon = modalityIcons[modality.toLowerCase()] ?? ChatIcon;
+                      return <Badge key={`in-${modality}`} variant="outline" className="gap-1 border-border bg-overlay px-1.5 py-0 text-[10px] capitalize text-muted-foreground" title={`Input modality: ${modality}`}><Icon className="size-3" />in: {modality}</Badge>;
+                    })}
+                    {model.output_modalities?.map((modality) => {
+                      const Icon = modalityIcons[modality.toLowerCase()] ?? ChatIcon;
+                      return <Badge key={`out-${modality}`} variant="outline" className="gap-1 border-border bg-overlay px-1.5 py-0 text-[10px] capitalize text-muted-foreground" title={`Output modality: ${modality}`}><Icon className="size-3" />out: {modality}</Badge>;
+                    })}
+                    {context && <Badge variant="outline" className="gap-1 border-border bg-overlay px-1.5 py-0 text-[10px] text-muted-foreground"><ContextIcon className="size-3" />{context} context</Badge>}
+                    {capabilities.map((capability) => {
+                      const Icon = capabilityIcons[capability];
+                      return <Badge key={capability} variant="outline" className="gap-1 border-border px-1.5 py-0 text-[10px] capitalize text-muted-foreground">{Icon && <Icon className="size-3" />}{capability.replaceAll("_", " ")}</Badge>;
+                    })}
+                  </div>
+                  <div className="flex items-center gap-1.5">
                     {model.is_free && <Badge variant="secondary" className="px-1.5 py-0 text-[10px] text-success">Free</Badge>}
-                    {model.is_existing && <Badge variant="outline" className="px-1.5 py-0 text-[10px] text-muted-foreground">Existing</Badge>}
-                  </span>
-                </div>
+                    <p className="shrink-0 text-xs text-tertiary" title={model.is_free ? "Free ($0.00)" : model.pricing ? priceLabel(model.pricing) : "No LiteLLM catalog price found"}>
+                      {model.is_free ? "Free ($0.00)" : model.pricing ? priceLabel(model.pricing) : "No catalog price"}
+                    </p>
+                  </div>
+                </Card>
               );
             })}
-            {!visible.length && <p className="px-3 py-10 text-center text-sm text-tertiary">No models found.</p>}
+            {!visible.length && <p className="col-span-full px-3 py-10 text-center text-sm text-tertiary">No models found.</p>}
           </div>
           {resetExisting && (
             <div className="rounded-lg border border-destructive/20 bg-destructive/10 px-3 py-2 text-xs text-destructive">

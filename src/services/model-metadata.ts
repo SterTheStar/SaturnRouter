@@ -8,6 +8,7 @@ import type {
 import type { ProviderProtocol } from "./provider-appearance";
 import type { CatalogModelInfo } from "./litellm-pricing";
 import { classifyModel, VALID_MODEL_TYPES } from "./model-type";
+import { getOpenRouterCatalogMetadata } from "./openrouter-catalog";
 
 function positiveInteger(value: unknown): number | null | undefined {
   if (value === null) return null;
@@ -281,12 +282,42 @@ export async function resolveModelMetadata(
   raw: any = {},
 ): Promise<ModelMetadataInput> {
   const rawMetadata = parseRawModelMetadata(raw);
+  const catalogMetadata = await getOpenRouterCatalogMetadata(_modelId);
+  const resolvedMetadata = catalogMetadata
+    ? {
+        ...rawMetadata,
+        // parseRawModelMetadata supplies chat/text defaults for unknown IDs; only
+        // treat those as provider declarations when the raw payload actually
+        // included modality/type signals. Otherwise let the catalog fill them.
+        model_type: hasDeclaredType(raw) ? rawMetadata.model_type : catalogMetadata.model_type ?? rawMetadata.model_type,
+        input_modalities: hasDeclaredModalities(raw, "input") ? rawMetadata.input_modalities : catalogMetadata.input_modalities ?? rawMetadata.input_modalities,
+        output_modalities: hasDeclaredModalities(raw, "output") ? rawMetadata.output_modalities : catalogMetadata.output_modalities ?? rawMetadata.output_modalities,
+        capabilities: { ...catalogMetadata.capabilities, ...Object.fromEntries(Object.entries(rawMetadata.capabilities ?? {}).filter(([, value]) => value !== undefined)) },
+        reasoning_efforts: rawMetadata.reasoning_efforts ?? catalogMetadata.reasoning_efforts,
+        context_window: rawMetadata.context_window ?? catalogMetadata.context_window,
+        max_output_tokens: rawMetadata.max_output_tokens ?? catalogMetadata.max_output_tokens,
+      }
+    : rawMetadata;
   if (protocol === "antigravity" || protocol === "codex")
-    return rawMetadata;
+    return resolvedMetadata;
   if (dedicatedIntegrations.has(protocol))
-    return numericMetadata(rawMetadata);
-  const resolved = mergeMetadata(rawMetadata);
+    return numericMetadata(resolvedMetadata);
+  const resolved = resolvedMetadata;
   if (resolved.capabilities?.reasoning === false)
     resolved.reasoning_efforts = undefined;
   return resolved;
+}
+
+function hasDeclaredType(raw: any): boolean {
+  const nested = raw?.model && typeof raw.model === "object" ? raw.model : {};
+  return Boolean(raw?.model_type || raw?.modelType || raw?.declared_type || raw?.type || nested?.type || raw?.mode || nested?.mode || raw?.api || raw?.supportedGenerationMethods);
+}
+
+function hasDeclaredModalities(raw: any, direction: "input" | "output"): boolean {
+  const architecture = raw?.architecture && typeof raw.architecture === "object" ? raw.architecture : {};
+  const keys = direction === "input"
+    ? [raw?.input_modalities, raw?.modalities?.input, architecture.input_modalities]
+    : [raw?.output_modalities, raw?.modalities?.output, architecture.output_modalities];
+  if (keys.some((value) => Array.isArray(value) && value.length)) return true;
+  return direction === "input" && (Array.isArray(raw?.modalities) && raw.modalities.length > 0 || typeof architecture.modality === "string");
 }

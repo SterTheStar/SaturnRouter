@@ -44,6 +44,29 @@ describe("model metadata resolver", () => {
     ]);
   });
 
+  test("fills missing provider metadata from OpenRouter catalog", async () => {
+    const metadata = await resolveModelMetadata("openai", "thinkingmachines/inkling-2-mini", {
+      id: "thinkingmachines/inkling-2-mini",
+      architecture: { modality: "text+image->text", input_modalities: ["text", "image"], output_modalities: ["text"] },
+      reasoning: { default_enabled: true, supported_efforts: ["high", "low"], default_effort: "high" },
+    });
+    expect(metadata.model_type).toBe("chat");
+    expect(metadata.input_modalities).toEqual(["text", "image"]);
+    expect(metadata.capabilities?.vision).toBe(true);
+    expect(metadata.reasoning_efforts).toEqual(expect.arrayContaining([expect.objectContaining({ effort: "high", is_default: true })]));
+  });
+
+  test("does not let generic chat/text defaults hide catalog metadata for ID-only model responses", async () => {
+    const metadata = await resolveModelMetadata("openai", "openaicompatible(chatcompletions)/axt/claude-haiku-5.5", {
+      id: "openaicompatible(chatcompletions)/axt/claude-haiku-5.5",
+    });
+    expect(metadata.context_window).toBe(1_000_000);
+    expect(metadata.max_output_tokens).toBe(128_000);
+    expect(metadata.model_type).toBe("chat");
+    expect(metadata.input_modalities).toContain("image");
+    expect(metadata.capabilities?.reasoning).toBe(true);
+  });
+
   test("leaves context unknown when a model omits its context", async () => {
     const metadata = await resolveModelMetadata(
       "openai",

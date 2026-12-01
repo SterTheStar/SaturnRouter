@@ -92,6 +92,7 @@ export interface ReasoningEffort {
 }
 
 export interface ModelMetadataInput {
+  catalog_source?: string;
   use_litellm_pricing?: boolean;
   billing_type?: ModelBillingType;
   context_window?: number | null;

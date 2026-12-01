@@ -372,7 +372,7 @@ export const models = {
       preview?: boolean;
       success?: boolean;
       models?: { id: string; display_name: string; is_free: boolean; is_existing: boolean; pricing?: import("../types").CatalogPricing | null }[];
-      items?: { id: string; display_name: string; is_free: boolean; is_existing: boolean; pricing?: import("../types").CatalogPricing | null }[];
+      items?: { id: string; display_name: string; model_type?: import("../types").ModelType; input_modalities?: string[]; output_modalities?: string[]; context_window?: number | null; max_output_tokens?: number | null; capabilities?: Partial<import("../types").ModelCapabilities>; is_free: boolean; is_existing: boolean; pricing?: import("../types").CatalogPricing | null; catalog_source?: string | null }[];
       models_found: number;
       existing_models?: number;
       models_to_add?: number;
