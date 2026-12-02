@@ -60,13 +60,41 @@ export function junieHeaders(
   };
 }
 
+/**
+ * Fields accepted by the Ingrazzio gateway. Saturn's generic chat payload
+ * builder forwards provider-specific and internal fields verbatim (e.g.
+ * `attachments`), which the gateway rejects with `unknown_parameter`.
+ */
+const JUNIE_CHAT_FIELDS = new Set([
+  "model",
+  "messages",
+  "stream",
+  "temperature",
+  "top_p",
+  "stop",
+  "tools",
+  "tool_choice",
+  "parallel_tool_calls",
+  "response_format",
+  "reasoning",
+  "reasoning_effort",
+  "effort",
+  "max_tokens",
+  "max_completion_tokens",
+  "max_output_tokens",
+]);
+
 /** Build the upstream payload for the model's wire protocol. */
 export function juniePayload(
   body: Record<string, any>,
   model: string,
   vendor = junieModelSpec(model).vendor,
 ): Record<string, any> {
-  const { __saturn_reasoning, ...rest } = body;
+  const rest: Record<string, any> = Object.fromEntries(
+    Object.entries(body ?? {}).filter(
+      ([key]) => JUNIE_CHAT_FIELDS.has(key) && !key.startsWith("__saturn_"),
+    ),
+  );
   const withModel: Record<string, any> = { ...rest, model };
   if (vendor === "openai") {
     // The free tier rejects `max_tokens`; it uses `max_completion_tokens`.

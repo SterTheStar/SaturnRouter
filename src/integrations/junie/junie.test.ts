@@ -52,13 +52,14 @@ describe("junie constants and payload", () => {
 
   test("max_tokens is translated to max_completion_tokens and internal fields are dropped", () => {
     const payload = juniePayload(
-      { model: "wrong", messages: [{ role: "user", content: "ping" }], max_tokens: 20, __saturn_reasoning: { effort: "low" } },
+      { model: "wrong", messages: [{ role: "user", content: "ping" }], max_tokens: 20, __saturn_reasoning: { effort: "low" }, attachments: [{ type: "file", id: "x" }] },
       "gpt-6-luna",
     );
     expect(payload.model).toBe("gpt-6-luna");
     expect(payload.max_completion_tokens).toBe(20);
     expect(payload.max_tokens).toBeUndefined();
     expect(payload.__saturn_reasoning).toBeUndefined();
+    expect(payload.attachments).toBeUndefined();
   });
 
   test("base url strips trailing slashes and defaults to the Ingrazzio endpoint", () => {
