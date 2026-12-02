@@ -6,12 +6,11 @@ export const JUNIE_REFRESH_MARGIN_MS = 60_000;
 
 export type JunieVendor = "openai" | "anthropic" | "grok";
 
-const OPENAI_PATH = "/v1/chat/completions";
+const OPENAI_PATH = "/v1/responses";
 const ANTHROPIC_PATH = "/v1/messages";
 const GROK_PATH = "/v1/responses";
 
 /** Wire endpoints exposed by the Ingrazzio gateway. */
-export const JUNIE_CHAT_PATH = OPENAI_PATH;
 export const JUNIE_ANTHROPIC_PATH = ANTHROPIC_PATH;
 export const JUNIE_RESPONSES_PATH = GROK_PATH;
 

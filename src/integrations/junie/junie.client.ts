@@ -9,7 +9,6 @@ import {
 } from "./junie-auth.service";
 import {
   JUNIE_ANTHROPIC_PATH,
-  JUNIE_CHAT_PATH,
   JUNIE_DEFAULT_BASE_URL,
   JUNIE_DISCOVERY_VENDORS,
   JUNIE_RESPONSES_PATH,
@@ -85,39 +84,24 @@ const JUNIE_CHAT_FIELDS = new Set([
   "max_tokens",
   "max_completion_tokens",
   "max_output_tokens",
-  "stream_options",
 ]);
 
-/** The gateway rejects streaming requests that do not ask for usage. */
-function junieStreamOptions(value: unknown): Record<string, any> {
-  return { ...(value && typeof value === "object" ? value : {}), include_usage: true };
-}
-
 function junieProtocolForVendor(vendor: string): Protocol {
-  return vendor === "anthropic" ? "anthropic" : vendor === "grok" ? "responses" : "chat_completions";
+  return vendor === "anthropic" ? "anthropic" : "responses";
 }
 
 /**
- * OpenAI models cannot combine function tools with a reasoning effort on
- * `/v1/chat/completions`; the gateway requires `/v1/responses` in that case.
+ * Choose the upstream endpoint and wire protocol for a request. OpenAI-family
+ * models use the Responses API because Chat Completions rejects function tools
+ * combined with a reasoning effort; Anthropic models use Messages.
  */
-export function junieRequiresResponses(body: Record<string, any>): boolean {
-  const tools = Array.isArray(body?.tools) && body.tools.length > 0;
-  if (!tools) return false;
-  const effort = body?.reasoning_effort ?? body?.reasoning?.effort ?? body?.effort;
-  return typeof effort === "string" && effort.trim().toLowerCase() !== "none";
-}
-
-/** Choose the upstream endpoint and wire protocol for a request. */
 export function junieRoute(
-  body: Record<string, any>,
+  _body: Record<string, any>,
   model: string,
 ): { path: string; protocol: Protocol } {
   const vendor = junieModelSpec(model).vendor;
   if (vendor === "anthropic") return { path: JUNIE_ANTHROPIC_PATH, protocol: "anthropic" };
-  if (vendor === "grok" || junieRequiresResponses(body))
-    return { path: JUNIE_RESPONSES_PATH, protocol: "responses" };
-  return { path: JUNIE_CHAT_PATH, protocol: "chat_completions" };
+  return { path: JUNIE_RESPONSES_PATH, protocol: "responses" };
 }
 
 /** Build the upstream payload for the model's wire protocol. */
@@ -125,7 +109,6 @@ export function juniePayload(
   body: Record<string, any>,
   model: string,
   vendor = junieModelSpec(model).vendor,
-  protocol = junieProtocolForVendor(vendor),
 ): Record<string, any> {
   const rest: Record<string, any> = Object.fromEntries(
     Object.entries(body ?? {}).filter(
@@ -133,20 +116,9 @@ export function juniePayload(
     ),
   );
   const withModel: Record<string, any> = { ...rest, model };
-  if (protocol === "chat_completions") {
-    // The free tier rejects `max_tokens`; it uses `max_completion_tokens`.
-    const { max_tokens, ...openaiRest } = withModel;
-    const payload: Record<string, any> =
-      typeof max_tokens === "number"
-        ? { ...openaiRest, max_completion_tokens: max_tokens }
-        : openaiRest;
-    // The gateway only streams when usage reporting is requested.
-    if (payload.stream === true) payload.stream_options = junieStreamOptions(payload.stream_options);
-    return payload;
-  }
   // Responses/Messages have no `stream_options`; usage is implicit.
   delete withModel.stream_options;
-  return convertRequest("chat_completions", protocol, withModel);
+  return convertRequest("chat_completions", junieProtocolForVendor(vendor), withModel);
 }
 
 async function throwUpstream(response: Response, action: string): Promise<never> {
@@ -176,7 +148,7 @@ export async function junieResponses(
   const response = await fetch(`${junieBaseUrl(endpoint)}${route.path}`, {
     method: "POST",
     headers: junieHeaders(auth.id_token!, customHeaders, model),
-    body: JSON.stringify(juniePayload(body, model, spec.vendor, route.protocol)),
+    body: JSON.stringify(juniePayload(body, model, spec.vendor)),
     signal,
   });
   logger.debug("Junie response received", {

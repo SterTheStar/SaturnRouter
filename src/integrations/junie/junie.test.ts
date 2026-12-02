@@ -8,7 +8,6 @@ import {
   junieHeaders,
   juniePayload,
   junieRoute,
-  junieRequiresResponses,
   junieBaseUrl,
   junieModels,
   junieValidate,
@@ -52,25 +51,26 @@ describe("junie constants and payload", () => {
     expect(headers["Grazie-Agent"]).toContain("junie:cli");
   });
 
-  test("max_tokens is translated to max_completion_tokens and internal fields are dropped", () => {
+  test("max_tokens maps to max_output_tokens and internal fields are dropped", () => {
     const payload = juniePayload(
       { model: "wrong", messages: [{ role: "user", content: "ping" }], max_tokens: 20, __saturn_reasoning: { effort: "low" }, attachments: [{ type: "file", id: "x" }] },
       "gpt-6-luna",
     );
     expect(payload.model).toBe("gpt-6-luna");
-    expect(payload.max_completion_tokens).toBe(20);
+    expect(payload.max_output_tokens).toBe(20);
     expect(payload.max_tokens).toBeUndefined();
     expect(payload.__saturn_reasoning).toBeUndefined();
     expect(payload.attachments).toBeUndefined();
   });
 
-  test("streaming requests always ask for usage reporting", () => {
+  test("stream requests are converted to the Responses format without stream_options", () => {
     const payload = juniePayload(
-      { messages: [{ role: "user", content: "ping" }], stream: true },
+      { messages: [{ role: "user", content: "ping" }], stream: true, stream_options: { include_usage: true } },
       "gpt-6-luna",
     );
     expect(payload.stream).toBe(true);
-    expect(payload.stream_options).toEqual({ include_usage: true });
+    expect(payload.stream_options).toBeUndefined();
+    expect(payload.input).toBeDefined();
   });
 
   test("base url strips trailing slashes and defaults to the Ingrazzio endpoint", () => {
@@ -87,6 +87,7 @@ describe("junie constants and payload", () => {
   test("model routing is inferred from discovered model ids", () => {
     expect(junieModelSpec("gpt-6-luna").is_free).toBe(true);
     expect(junieModelSpec("gpt-6-luna").vendor).toBe("openai");
+    expect(junieModelSpec("gpt-6-luna").path).toBe("/v1/responses");
     expect(junieModelSpec("claude-sonnet-5").vendor).toBe("anthropic");
     expect(junieModelSpec("claude-sonnet-5").path).toBe("/v1/messages");
     expect(junieModelSpec("grok-4.5").vendor).toBe("grok");
@@ -127,7 +128,7 @@ describe("junie constants and payload", () => {
     expect(paid["X-LLM-Model"]).toBe("anthropic");
   });
 
-  test("Anthropic and Responses payloads are converted from Chat Completions", () => {
+  test("Anthropic and OpenAI payloads are converted from Chat Completions", () => {
     const body = { model: "ignored", messages: [{ role: "user", content: "ping" }], max_tokens: 16 };
     const anthropic = juniePayload(body, "claude-sonnet-5");
     expect(anthropic.model).toBe("claude-sonnet-5");
@@ -135,40 +136,39 @@ describe("junie constants and payload", () => {
     const grok = juniePayload(body, "grok-4.5");
     expect(grok.model).toBe("grok-4.5");
     expect(grok.input).toBeDefined();
+    const luna = juniePayload(body, "gpt-6-luna");
+    expect(luna.model).toBe("gpt-6-luna");
+    expect(luna.input).toBeDefined();
+    expect(luna.max_output_tokens).toBe(16);
   });
 
-  test("function tools with a reasoning effort are routed to /v1/responses", () => {
+  test("every OpenAI request is routed to /v1/responses", () => {
+    expect(junieRoute({}, "gpt-6-luna")).toEqual({
+      path: "/v1/responses",
+      protocol: "responses",
+    });
+    const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
+    expect(junieRoute({ tools, reasoning_effort: "none" }, "gpt-6-luna").path).toBe("/v1/responses");
+  });
+
+  test("function tools and reasoning effort are carried through the Responses payload", () => {
     const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
     const body = {
       messages: [{ role: "user", content: "ping" }],
       tools,
       reasoning_effort: "low",
+      stream_options: { include_usage: true },
     };
-    expect(junieRequiresResponses(body)).toBe(true);
-    const route = junieRoute(body, "gpt-6-luna");
-    expect(route).toEqual({ path: "/v1/responses", protocol: "responses" });
 
-    const payload = juniePayload(body, "gpt-6-luna", "openai", route.protocol);
+    const payload = juniePayload(body, "gpt-6-luna");
     expect(payload.model).toBe("gpt-6-luna");
     expect(payload.input).toBeDefined();
     expect(payload.reasoning).toEqual({ effort: "low" });
     expect(payload.tools?.[0]?.name).toBe("get_weather");
+    expect(payload.stream_options).toBeUndefined();
   });
 
-  test("tools without a reasoning effort stay on the Chat Completions route", () => {
-    const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
-
-    expect(junieRequiresResponses({ tools })).toBe(false);
-    expect(junieRoute({ tools }, "gpt-6-luna")).toEqual({
-      path: "/v1/chat/completions",
-      protocol: "chat_completions",
-    });
-
-    expect(junieRequiresResponses({ tools, reasoning_effort: "none" })).toBe(false);
-    expect(junieRoute({ tools, reasoning_effort: "none" }, "gpt-6-luna").path).toBe("/v1/chat/completions");
-  });
-
-  test("family routes are fixed regardless of tools", () => {
+  test("family routes only diverge for Anthropic models", () => {
     const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
     expect(junieRoute({ tools, reasoning_effort: "high" }, "claude-sonnet-5")).toEqual({
       path: "/v1/messages",

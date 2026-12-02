@@ -7,7 +7,6 @@ export {
   junieHeaders,
   juniePayload,
   junieRoute,
-  junieRequiresResponses,
   junieBaseUrl,
   junieTokenMetadata,
 } from "./junie.client";

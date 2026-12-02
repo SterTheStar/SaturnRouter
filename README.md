@@ -77,7 +77,7 @@ The Junie integration exposes the free **Junie Lite** tier (`gpt-6-luna`) includ
 
 The refresh token can be read from the local Junie CLI secure storage (`~/.junie/dpapi_credentials/*.dpapi` on Windows, protected by DPAPI for the current user). Saturn stores it encrypted and rotates it on each refresh.
 
-Models are discovered automatically from the vendor-scoped `/v1/models` listings; there is no local catalog to keep in sync. Requests are routed per model family: OpenAI models use `/v1/chat/completions` (or `/v1/responses` when function tools are combined with a reasoning effort, which Chat Completions rejects), Anthropic models use `/v1/messages`, and Grok models use `/v1/responses` (Saturn converts requests and streams between protocols automatically). The `X-LLM-Model` routing header and the free-tier header are managed per model; `Authorization` always uses a fresh JBA `id_token`. This is a reverse-engineered integration and is not officially supported by JetBrains.
+Models are discovered automatically from the vendor-scoped `/v1/models` listings; there is no local catalog to keep in sync. Requests are routed per model family: OpenAI and Grok models use `/v1/responses`, and Anthropic models use `/v1/messages` (Saturn converts requests and streams between protocols automatically, including tool calls; Chat Completions is not used upstream). The `X-LLM-Model` routing header and the free-tier header are managed per model; `Authorization` always uses a fresh JBA `id_token`. This is a reverse-engineered integration and is not officially supported by JetBrains.
 
 ## Development
 
