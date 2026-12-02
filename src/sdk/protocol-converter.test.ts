@@ -91,6 +91,40 @@ describe("protocol conversion SDK", () => {
     ]);
   });
 
+  test("converts Chat Completions image_url objects into Responses input_image strings", () => {
+    const converted = requestFromChat("responses", {
+      model: "model",
+      messages: [{ role: "user", content: [
+        { type: "text", text: "what is this" },
+        { type: "image_url", image_url: { url: "https://example.test/a.png", detail: "high" } },
+      ] }],
+    });
+    expect(converted.input[0].content).toEqual([
+      { type: "input_text", text: "what is this" },
+      { type: "input_image", image_url: "https://example.test/a.png", detail: "high" },
+    ]);
+  });
+
+  test("converts Responses input_image strings back into Chat Completions image_url objects", () => {
+    const chat = convertResponse("responses", "chat_completions", {
+      id: "resp_1",
+      status: "completed",
+      output: [{
+        type: "message",
+        role: "assistant",
+        content: [
+          { type: "input_image", image_url: "https://example.test/a.png", detail: "low" },
+          { type: "output_text", text: "seen" },
+        ],
+      }],
+      usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+    } as any);
+    expect(chat.choices[0].message.content).toEqual([
+      { type: "text", text: "seen" },
+      { type: "image_url", image_url: { url: "https://example.test/a.png", detail: "low" } },
+    ]);
+  });
+
   test("returns a clear error instead of silently discarding audio for Anthropic", () => {
     expect(() => requestFromChat("anthropic", {
       model: "model",

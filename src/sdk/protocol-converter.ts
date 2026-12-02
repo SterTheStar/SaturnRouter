@@ -327,6 +327,22 @@ export function requestToChat(from: Protocol, body: unknown): AnyRecord {
   };
 }
 
+/** Translate a canonical Chat Completions content part into a Responses part. */
+function chatContentPartToResponses(part: any, textType: string): any {
+  if (part.type === "text") return { type: textType, text: part.text ?? "" };
+  if (part.type === "image_url") {
+    const image = part.image_url;
+    const url = typeof image === "string" ? image : image?.url;
+    return {
+      type: "input_image",
+      image_url: url,
+      ...(typeof image === "object" && image?.detail ? { detail: image.detail } : {}),
+    };
+  }
+  if (part.type === "file") return { ...part, type: "input_file", ...(part.file ?? {}) };
+  return part;
+}
+
 function chatMessagesToResponses(messages: any[]) {
   const input: any[] = [];
   const instructions: string[] = [];
@@ -344,7 +360,10 @@ function chatMessagesToResponses(messages: any[]) {
     if (message.role === "assistant" && message.reasoning_content) input.push({ type: "reasoning", summary: [{ type: "summary_text", text: message.reasoning_content }] });
     if (message.role === "assistant" && message.refusal) input.push({ type: "message", role: "assistant", content: [{ type: "refusal", refusal: message.refusal }] });
     if (message.content != null && message.content !== "") {
-      const content = typeof message.content === "string" ? [{ type: message.role === "assistant" ? "output_text" : "input_text", text: message.content }] : message.content.flatMap(responseContentPart).map((part: any) => part.type === "text" ? { type: message.role === "assistant" ? "output_text" : "input_text", text: part.text } : part.type === "image_url" ? { type: "input_image", image_url: part.image_url } : part.type === "file" ? { ...part, type: "input_file", ...(part.file ?? {}) } : part);
+      const textType = message.role === "assistant" ? "output_text" : "input_text";
+      const content = typeof message.content === "string"
+        ? [{ type: textType, text: message.content }]
+        : message.content.flatMap(responseContentPart).map((part: any) => chatContentPartToResponses(part, textType));
       input.push({ type: "message", role: message.role, content });
     }
     for (const call of message.tool_calls ?? []) input.push({ type: "function_call", call_id: call.id, name: call.function?.name, arguments: call.function?.arguments ?? "{}" });
@@ -664,25 +683,31 @@ function responseToChatCompletion(response: AnyRecord) {
   let refusal = "";
   for (const item of response.output ?? []) {
     if (item.type === "message") {
-      const text = (item.content ?? []).filter((part: any) => part.type === "output_text" || part.type === "text").map((part: any) => part.text ?? "").join("");
-      const audioPart = (item.content ?? []).find((part: any) => part.type === "output_audio");
+      const parts = item.content ?? [];
+      const text = parts.filter((part: any) => part.type === "output_text" || part.type === "text").map((part: any) => part.text ?? "").join("");
+      const image = parts.find((part: any) => part.type === "input_image");
+      const audioPart = parts.find((part: any) => part.type === "output_audio");
       if (audioPart) audio = { data: audioPart.data ?? "", transcript: audioPart.transcript ?? "", ...(audioPart.format ? { format: audioPart.format } : {}) };
-      if (!audioPart && (item.content ?? []).some((part: any) => part.type === "output_audio")) throw new Error("Responses audio output item is malformed");
-      const refusalText = (item.content ?? []).filter((part: any) => part.type === "refusal").map((part: any) => part.refusal ?? "").join("");
-      message.content += text;
+      if (!audioPart && parts.some((part: any) => part.type === "output_audio")) throw new Error("Responses audio output item is malformed");
+      const refusalText = parts.filter((part: any) => part.type === "refusal").map((part: any) => part.refusal ?? "").join("");
+      if (image) {
+        const existing = typeof message.content === "string" && message.content
+          ? [{ type: "text", text: message.content }]
+          : Array.isArray(message.content) ? message.content : [];
+        message.content = [
+          ...existing,
+          ...(text ? [{ type: "text", text }] : []),
+          { type: "image_url", image_url: { url: image.image_url, ...(image.detail ? { detail: image.detail } : {}) } },
+        ];
+      } else {
+        message.content += text;
+      }
       if (refusalText) {
         message.refusal = (message.refusal ?? "") + refusalText;
-        if (!text) message.content += refusalText;
+        if (typeof message.content === "string" && !text) message.content += refusalText;
       }
     }
     else if (item.type === "reasoning") reasoning.push((item.summary ?? []).map((part: any) => part.text ?? "").join(""));
-    else if (item.type === "message" && (item.content ?? []).some((part: any) => ["input_image", "output_audio", "refusal"].includes(part.type))) {
-      const parts = item.content ?? [];
-      const image = parts.find((part: any) => part.type === "input_image");
-      const audioPart = parts.find((part: any) => part.type === "output_audio");
-      if (image) message.content = [{ type: "image_url", image_url: image.image_url }];
-      if (audioPart) message.audio = { data: audioPart.data ?? "", transcript: audioPart.transcript ?? "", ...(audioPart.format ? { format: audioPart.format } : {}) };
-    }
     else if (item.type === "function_call") tools.push({ id: item.call_id ?? item.id, type: "function", function: { name: item.name, arguments: item.arguments ?? "{}" } });
     else if (["computer_call", "web_search_call", "code_interpreter_call"].includes(item.type))
       throw new Error(`Responses output item type "${item.type}" cannot be represented as a Chat Completion`);
