@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
 import {
-  RiLoader4Line as LoaderCircle,
   RiArrowDownLine as ArrowDownLine,
   RiErrorWarningLine as WarningLine,
   RiInformationLine as InfoLine,
@@ -38,14 +37,12 @@ export default function ChatPage({
   onTitle,
   onTitleGenerationStart,
   onChatActivity,
-  username,
 }: {
   chatId: string | null;
   onChatCreated: (id: string) => void;
   onTitle: (event: { chat_id: string; title: string }) => void;
   onTitleGenerationStart: (id: string) => void;
   onChatActivity: (id: string) => void;
-  username: string;
 }) {
   const { modelList, loadingModels, modelsError, validModelIdsRef } = useChatModels();
   const {
@@ -371,11 +368,13 @@ export default function ChatPage({
     const text = input.trim();
     if ((!text && !attachments.length) || streaming || !selectedModel) return;
 
+    const sentAt = new Date().toISOString();
     const userMessage: ChatMessage = {
       id: crypto.randomUUID(),
       role: "user",
       content: buildUserContent(text, attachments),
       attachments: [...attachments],
+      created_at: sentAt,
     };
     const assistantMessage: ChatMessage = {
       id: crypto.randomUUID(),
@@ -383,6 +382,7 @@ export default function ChatPage({
       content: "",
       reasoning: undefined,
       stats: null,
+      created_at: sentAt,
     };
 
     const history = [...messagesRef.current, userMessage].map((message) => ({
@@ -442,6 +442,7 @@ export default function ChatPage({
       content: "",
       reasoning: undefined,
       stats: null,
+      created_at: new Date().toISOString(),
     };
     appendMessages(chatId, [assistantMessage]);
     onChatActivity(chatId);
@@ -493,6 +494,7 @@ export default function ChatPage({
       content: "",
       reasoning: undefined,
       stats: null,
+      created_at: new Date().toISOString(),
     };
     appendMessages(chatId, [assistantMessage]);
     onChatActivity(chatId);
@@ -569,21 +571,37 @@ export default function ChatPage({
   }, [actionError]);
 
   const topError = actionError ?? modelSelectionError ?? modelsError;
-  const greeting = (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-4 pb-24 text-center">
-      {loadingModels ? (
-        <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
-      ) : (
-        <h2 className="chat-greeting-title font-serif text-[32px] font-normal leading-10 tracking-[-0.192px] text-foreground sm:text-[40px]">
-          <span className="chat-greeting-hello" data-text="Hello,">Hello,</span>{" "}
-          <span className="chat-greeting-name">{username}</span>
-        </h2>
-      )}
-    </div>
+  const composer = (
+    <ChatComposer
+      value={input}
+      onChange={setInput}
+      onKeyDown={onKeyDown}
+      onPaste={onPaste}
+      onSend={() => void send()}
+      onStop={stop}
+      attachments={attachments}
+      onAddFiles={(files) => void addFiles(files)}
+      onRemoveAttachment={(id) =>
+        setAttachments((current) => current.filter((item) => item.id !== id))
+      }
+      models={modelList}
+      selectedModel={selectedModel}
+      onSelectModel={onSelectModel}
+      reasoningEfforts={reasoningEffortOptions}
+      selectedReasoningEffort={selectedReasoningEffort}
+      onSelectReasoningEffort={onSelectReasoningEffort}
+      contextWindow={selectedModelRecord?.context_window}
+      promptTokens={usage.prompt_tokens}
+      completionTokens={usage.completion_tokens}
+      cacheReadTokens={usage.cache_read_tokens}
+      cacheWriteTokens={usage.cache_write_tokens}
+      streaming={streaming}
+      loadingContext={loadingModels}
+    />
   );
 
   return (
-    <div className="relative flex h-svh min-h-0 flex-col overflow-hidden">
+    <div className="relative flex h-full min-h-0 flex-col overflow-hidden">
       {topError && (
         <div className="flex justify-center px-6 pt-4">
           <Alert variant="destructive" className="chat-error-panel w-full max-w-3xl">
@@ -593,21 +611,47 @@ export default function ChatPage({
         </div>
       )}
 
-      <div ref={messagesContainerRef} className="min-h-0 flex-1 overflow-y-auto">
-        <div className="mx-auto flex min-h-full w-full max-w-[768px] flex-col gap-6 px-4 pb-20 pt-8 2xl:max-w-[854px]">
-          <ChatMessages
-            chatId={chatId ?? ""}
-            messages={messages}
-            streaming={streaming}
-            modelFor={modelFor}
-            onRegenerate={regenerate}
-            onEdit={editMessage}
-            onDelete={deleteMessage}
-            emptyState={greeting}
-          />
-          <div ref={endRef} className="h-12 shrink-0" />
+      {messages.length === 0 ? (
+        <div className="relative flex min-h-0 flex-1 items-center justify-center px-6">
+          <div className="flex w-full max-w-[712px] flex-col pb-[10dvh]">
+            {attachmentNotice && (
+              <div className="chat-inline-notice mx-auto mb-2 flex w-fit max-w-[90%] items-start gap-2 rounded-lg border border-border bg-popover px-3 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+                <InfoLine className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                {attachmentNotice}
+              </div>
+            )}
+            {composer}
+          </div>
         </div>
-      </div>
+      ) : (
+        <>
+          <div ref={messagesContainerRef} className="min-h-0 flex-1 overflow-y-auto">
+            <div className="flex min-h-full w-full flex-col pb-6 pt-4">
+              <ChatMessages
+                chatId={chatId ?? ""}
+                messages={messages}
+                streaming={streaming}
+                modelFor={modelFor}
+                onRegenerate={regenerate}
+                onEdit={editMessage}
+                onDelete={deleteMessage}
+                emptyState={null}
+              />
+              <div ref={endRef} className="h-6 shrink-0" />
+            </div>
+          </div>
+
+          {attachmentNotice && (
+            <div className="chat-inline-notice mx-auto mb-2 flex w-fit max-w-[90%] items-start gap-2 rounded-lg border border-border bg-popover px-3 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
+              <InfoLine className="mt-0.5 size-3.5 shrink-0 text-primary" />
+              {attachmentNotice}
+            </div>
+          )}
+          <div className="shrink-0 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3">
+            <div className="mx-auto w-full max-w-4xl px-4">{composer}</div>
+          </div>
+        </>
+      )}
 
       {showScrollDown && messages.length > 0 && (
         <Button
@@ -622,41 +666,6 @@ export default function ChatPage({
         </Button>
       )}
 
-      <div className="chat-composer-shell pointer-events-none absolute inset-x-0 bottom-0 z-20 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-10">
-        {attachmentNotice && (
-          <div className="chat-inline-notice mx-auto mb-2 flex w-fit max-w-[90%] items-start gap-2 rounded-lg border border-border bg-popover px-3 py-2 text-xs text-muted-foreground" role="status" aria-live="polite">
-            <InfoLine className="mt-0.5 size-3.5 shrink-0 text-primary" />
-            {attachmentNotice}
-          </div>
-        )}
-        <div className="pointer-events-auto">
-          <ChatComposer
-            value={input}
-            onChange={setInput}
-            onKeyDown={onKeyDown}
-            onPaste={onPaste}
-            onSend={() => void send()}
-            onStop={stop}
-            attachments={attachments}
-            onAddFiles={(files) => void addFiles(files)}
-            onRemoveAttachment={(id) =>
-              setAttachments((current) => current.filter((item) => item.id !== id))
-            }
-            models={modelList}
-            selectedModel={selectedModel}
-            onSelectModel={onSelectModel}
-            reasoningEfforts={reasoningEffortOptions}
-            selectedReasoningEffort={selectedReasoningEffort}
-            onSelectReasoningEffort={onSelectReasoningEffort}
-            contextWindow={selectedModelRecord?.context_window}
-            promptTokens={usage.prompt_tokens}
-            completionTokens={usage.completion_tokens}
-            cacheReadTokens={usage.cache_read_tokens}
-            cacheWriteTokens={usage.cache_write_tokens}
-            streaming={streaming}
-          />
-        </div>
-      </div>
     </div>
   );
 }

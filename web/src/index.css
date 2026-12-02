@@ -2,13 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 @import "@fontsource-variable/inter";
-@import "@fontsource-variable/geist";
 
 @theme inline {
-  --font-sans: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-heading: "Geist Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-serif: "Crimson Text", Georgia, serif;
-  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --font-sans: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-heading: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -50,14 +49,39 @@
   --radius-xs: 0.125rem;
   --radius-sm: 0.25rem;
   --radius-md: 0.375rem;
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.75rem;
-  --radius-2xl: 1rem;
-  --radius-3xl: 1.5rem;
-  --radius-4xl: 1.5rem;
+  --radius-lg: 0.4375rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
+  --radius-4xl: 1rem;
+  --color-chrome: var(--chrome);
+  --color-panel: var(--panel);
+  --color-card-hairline: var(--card-hairline);
+  --color-border-1: var(--border-1);
+  --color-border-2: var(--border-2);
+  --color-border-3: var(--border-3);
+  --color-muted-foreground-1: var(--muted-foreground-1);
+  --color-muted-foreground-2: var(--muted-foreground-2);
+  --color-muted-foreground-3: var(--muted-foreground-3);
+  --color-popover-hover: var(--popover-hover);
+  --color-primary-ink: var(--primary-ink);
+  --text-2xs: 0.6875rem;
+  --shadow-overlay: 0 18px 48px -12px rgb(0 0 0 / 0.28), 0 4px 12px rgb(0 0 0 / 0.08);
+  --animate-crossfade-in: crossfade-in 160ms ease-out;
 }
 
 @custom-variant dark (&:is(.dark *));
+
+@keyframes crossfade-in {
+  from {
+    opacity: 0;
+    transform: translateX(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
 
 :root {
   /* z.ai palette: neutral greys, black primary, surface sidebar. */
@@ -92,6 +116,9 @@
   --chart-4: #adadad;
   --chart-5: #d9d9d9;
   --radius: 0.5rem;
+  --radius-card: 1rem;
+  --row-gap: 1rem;
+  --shadow-composer: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 24px rgb(0 0 0 / 0.08);
   --sidebar: #f0f0f0;
   --sidebar-foreground: #0d0d0d;
   --sidebar-primary: #0d0d0d;
@@ -100,55 +127,87 @@
   --sidebar-accent-foreground: #0d0d0d;
   --sidebar-border: #0d0d0d1a;
   --sidebar-ring: #0d0d0d33;
+  --chrome: #f0f0f0;
+  --panel: #ffffff;
+  --card-hairline: #0d0d0d1a;
+  --border-1: #0d0d0d12;
+  --border-2: #0d0d0d1f;
+  --border-3: #0d0d0d33;
+  --muted-foreground-1: #5c5c5c;
+  --muted-foreground-2: #777777;
+  --muted-foreground-3: #969696;
+  --popover-hover: #0d0d0d0d;
+  --primary-ink: #0d0d0d;
+  /* Overlay/menu geometry shared by pickers, menus and popovers. */
+  --radius-overlay: 0.625rem;
+  --h-menu-row: 1.75rem;
+  --h-control-sm: 1.25rem;
+  --h-badge-xs: 1.125rem;
+  --icon-xs: 0.875rem;
+  --icon-sm: 1rem;
+  --icon-base: 1.125rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: #171717;
-  --foreground: #ededed;
-  --card: #212121;
-  --card-foreground: #ededed;
-  --popover: #252525;
-  --popover-foreground: #ededed;
-  --primary: #ededed;
-  --primary-foreground: #171717;
-  --secondary: #2a2a2a;
-  --secondary-foreground: #ededed;
-  --muted: #2a2a2a;
-  --muted-foreground: #b0b0b0;
-  --accent: #ffffff17;
-  --accent-foreground: #ededed;
-  --destructive: #f06f6f;
-  --success: #56cc83;
-  --border: #ffffff14;
-  --border-strong: #ffffff2e;
-  --input: #ffffff17;
-  --ring: #ffffff3d;
-  --placeholder: #757575;
-  --tertiary: #9a9a9a;
-  --accent-blue: #64a9ff;
-  --surface: #1d1d1d;
-  --overlay: #2c2c2c;
-  --chart-1: #ededed;
-  --chart-2: #b0b0b0;
-  --chart-3: #888888;
-  --chart-4: #5a5a5a;
-  --chart-5: #3a3a3a;
-  --sidebar: #1b1b1b;
-  --sidebar-foreground: #ededed;
-  --sidebar-primary: #ededed;
-  --sidebar-primary-foreground: #171717;
-  --sidebar-accent: #ffffff17;
-  --sidebar-accent-foreground: #ededed;
-  --sidebar-border: #ffffff14;
-  --sidebar-ring: #ffffff3d;
+  --background: #09090a;
+  --foreground: #f1f1f2;
+  --card: #141416;
+  --card-foreground: #f1f1f2;
+  --popover: #19191c;
+  --popover-foreground: #f1f1f2;
+  --primary: #f1f1f2;
+  --primary-foreground: #111113;
+  --secondary: #202023;
+  --secondary-foreground: #f1f1f2;
+  --muted: #202023;
+  --muted-foreground: #a0a0a5;
+  --accent: #ffffff0d;
+  --accent-foreground: #f1f1f2;
+  --destructive: #f07878;
+  --success: #68cf91;
+  --border: #ffffff12;
+  --border-strong: #ffffff24;
+  --input: #ffffff0d;
+  --ring: #ffffff40;
+  --placeholder: #77777e;
+  --tertiary: #8d8d94;
+  --accent-blue: #80b7ff;
+  --surface: #101012;
+  --overlay: #29292d;
+  --chart-1: #f1f1f2;
+  --chart-2: #b5b5bb;
+  --chart-3: #85858d;
+  --chart-4: #5d5d65;
+  --chart-5: #38383e;
+  --shadow-composer: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.36);
+  --sidebar: #09090a;
+  --sidebar-foreground: #e9e9eb;
+  --sidebar-primary: #f1f1f2;
+  --sidebar-primary-foreground: #111113;
+  --sidebar-accent: #ffffff0d;
+  --sidebar-accent-foreground: #f1f1f2;
+  --sidebar-border: #ffffff12;
+  --sidebar-ring: #ffffff40;
+  --chrome: #09090a;
+  --panel: #101012;
+  --card-hairline: #ffffff14;
+  --border-1: #ffffff0d;
+  --border-2: #ffffff1a;
+  --border-3: #ffffff2e;
+  --muted-foreground-1: #b5b5bb;
+  --muted-foreground-2: #8c8c93;
+  --muted-foreground-3: #6f6f76;
+  --popover-hover: #ffffff14;
+  --primary-ink: #f1f1f2;
 }
 
 
 .chat-greeting-title {
-  font-family: "Playwrite NZ Basic", cursive;
-  font-weight: 400;
-  line-height: 1.35;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  line-height: 1.25;
+  letter-spacing: -0.035em;
 }
 
 .chat-greeting-name {
@@ -159,55 +218,6 @@
   position: relative;
   display: inline-block;
   color: var(--foreground);
-}
-
-.chat-greeting-hello::after {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  white-space: nowrap;
-  content: attr(data-text);
-  color: transparent;
-  background: linear-gradient(to top, #38bdf8 0%, #7dd3fc 52%, #bae6fd 100%);
-  background-size: 100% 100%;
-  background-clip: text;
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  clip-path: polygon(
-    0 100%, 8% 100%, 16% 100%, 24% 100%, 32% 100%,
-    40% 100%, 48% 100%, 56% 100%, 64% 100%, 72% 100%,
-    80% 100%, 88% 100%, 100% 100%, 100% 100%, 0 100%
-  );
-  animation: chat-greeting-water 28s linear infinite;
-}
-
-@keyframes chat-greeting-water {
-  0%, 14% {
-    clip-path: polygon(0 100%, 10% 100%, 20% 100%, 30% 100%, 40% 100%, 50% 100%, 60% 100%, 70% 100%, 80% 100%, 90% 100%, 100% 100%, 100% 100%, 0 100%);
-  }
-  20% {
-    clip-path: polygon(0 65%, 10% 61%, 20% 66%, 30% 60%, 40% 64%, 50% 59%, 60% 65%, 70% 60%, 80% 64%, 90% 60%, 100% 64%, 100% 100%, 0 100%);
-  }
-  26% {
-    clip-path: polygon(0 18%, 10% 14%, 20% 19%, 30% 13%, 40% 18%, 50% 12%, 60% 18%, 70% 13%, 80% 18%, 90% 14%, 100% 18%, 100% 100%, 0 100%);
-  }
-  28%, 88% {
-    clip-path: polygon(0 3%, 10% 0%, 20% 4%, 30% 1%, 40% 4%, 50% 0%, 60% 4%, 70% 1%, 80% 4%, 90% 0%, 100% 3%, 100% 100%, 0 100%);
-  }
-  94%, 100% {
-    clip-path: polygon(0 100%, 10% 100%, 20% 100%, 30% 100%, 40% 100%, 50% 100%, 60% 100%, 70% 100%, 80% 100%, 90% 100%, 100% 100%, 100% 100%, 0 100%);
-  }
-}
-
-.chat-composer-shell {
-  background: linear-gradient(
-    to top,
-    var(--background) 0%,
-    color-mix(in srgb, var(--background) 88%, transparent) 48%,
-    transparent 100%
-  );
 }
 
 .chat-sidebar-item {
@@ -230,7 +240,16 @@
 }
 
 .chat-message-user:hover {
-  background: color-mix(in srgb, var(--surface) 88%, var(--foreground) 6%);
+  background: color-mix(in srgb, var(--secondary) 90%, var(--foreground) 5%);
+}
+
+/* Assistant replies are plain text split into blocks with a calm rhythm. */
+.message-section + .message-section {
+  margin-top: 0.75rem;
+}
+
+.chat-action-bar {
+  transition: opacity 160ms ease, transform 160ms ease;
 }
 
 .chat-composer-card {
@@ -239,7 +258,15 @@
 
 .chat-composer-card:focus-within {
   border-color: var(--border-strong);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.05);
+  box-shadow: var(--shadow-composer), 0 0 0 1px var(--border-2);
+}
+
+.chat-composer-card textarea {
+  scrollbar-width: none;
+}
+
+.chat-composer-card textarea::-webkit-scrollbar {
+  display: none;
 }
 
 .chat-inline-notice {
@@ -427,9 +454,36 @@
     display: none;
   }
 
-  .chat-greeting-hello::after {
-    animation: none;
-    clip-path: polygon(0 100%, 100% 100%, 100% 100%, 0 100%);
+}
+
+@layer components {
+  .page-shell {
+    width: 100%;
+    max-width: 1180px;
+    margin-inline: auto;
+    padding: 2rem 1.5rem;
+  }
+
+  .page-title {
+    color: var(--foreground);
+    font-size: 1.25rem;
+    font-weight: 500;
+    letter-spacing: -0.035em;
+    line-height: 1.35;
+  }
+
+  .surface-card {
+    overflow: clip;
+    border: 0.5px solid var(--card-hairline);
+    border-radius: var(--radius-xl);
+    background: var(--card);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 0.16);
+  }
+}
+
+@media (max-width: 767px) {
+  .page-shell {
+    padding: 1.25rem 1rem;
   }
 }
 
@@ -439,6 +493,9 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   html {
     @apply font-sans;
@@ -476,4 +533,54 @@
 *::-webkit-scrollbar-thumb:hover {
   background: var(--scrollbar-thumb-hover);
   background-clip: content-box;
+}
+
+/* A subtle desktop frame separates app chrome from page content. */
+[data-slot="app-panel"] {
+  background: var(--panel);
+}
+
+[data-slot="app-panel"] > main {
+  background: var(--panel);
+}
+
+[data-slot="app-panel"] > main > .w-full.space-y-6.p-6 {
+  width: 100%;
+  max-width: 1180px;
+  margin-inline: auto;
+  padding: 2rem 1.5rem;
+}
+
+[data-slot="app-panel"] h1 {
+  font-size: 1.25rem;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+
+[data-slot="app-panel"] [data-slot="card"] {
+  border-color: var(--card-hairline);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.14);
+}
+
+select {
+  color: var(--foreground);
+  border-color: var(--border-2);
+  border-radius: 0.375rem;
+  background-color: var(--input);
+}
+
+select:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ring) 72%, transparent);
+  outline-offset: 1px;
+}
+
+::selection {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+@media (max-width: 767px) {
+  [data-slot="app-panel"] > main > .w-full.space-y-6.p-6 {
+    padding: 1.25rem 1rem;
+  }
 }

@@ -236,7 +236,7 @@ export default function ChatSidebar({
   if (collapsed && !mobileOpen) {
     return (
       <>
-        <aside className="relative flex h-svh w-14 shrink-0 flex-col items-center border-r border-border bg-sidebar py-2 text-sidebar-foreground">
+        <aside className="relative flex h-svh w-14 shrink-0 flex-col items-center bg-chrome py-2 text-sidebar-foreground md:h-dvh">
           <div className="mb-4 flex flex-col gap-1 px-1.5">
             <button
               type="button"
@@ -310,12 +310,12 @@ export default function ChatSidebar({
   return (
     <>
     <aside
-      style={{ width: `${width ?? 288}px`, maxWidth: "85vw" }}
-      className={`fixed inset-y-0 left-0 z-40 flex h-svh shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground md:sticky md:z-auto ${
+      style={{ width: `${width ?? 240}px`, maxWidth: "85vw" }}
+      className={`fixed inset-y-0 left-0 z-40 flex h-svh shrink-0 flex-col bg-chrome text-sidebar-foreground md:sticky md:top-0 md:h-dvh md:z-auto ${
         isResizing ? "transition-none select-none" : "transition-transform duration-200"
       } ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
     >
-      <div className="relative flex h-16 shrink-0 items-center justify-center gap-3 px-5">
+      <div className="relative flex h-11 shrink-0 items-center gap-3 px-4">
         <a
           href={pathForPage("dashboard")}
           onClick={(event) => {
@@ -323,13 +323,12 @@ export default function ChatSidebar({
             event.preventDefault();
             onBack();
           }}
-          className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          <SaturnMark className="size-8 shrink-0 text-foreground" />
+          <SaturnMark className="size-6 shrink-0 text-foreground" />
           <div className="flex min-w-0 items-baseline gap-2">
             <span
-              className="truncate text-2xl font-semibold tracking-tight text-foreground"
-              style={{ fontFamily: "'Playwrite NZ Basic', cursive" }}
+              className="truncate text-base font-semibold tracking-tight text-foreground"
             >
               Saturn
             </span>
@@ -338,40 +337,41 @@ export default function ChatSidebar({
         </a>
       </div>
 
-      <div className="shrink-0 space-y-1 p-3 pb-2">
-        <button
+      <div className="shrink-0 space-y-px p-2">
+        <Button
           type="button"
+          variant="ghost"
           onClick={onNew}
-          className="group flex h-10 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg px-3 text-start text-sm font-normal text-sidebar-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="h-8 w-full justify-start gap-2.5 rounded-md px-2.5 text-[13px] font-normal text-muted-foreground-1"
         >
-          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-neutral-800 text-white transition-colors group-hover:bg-neutral-900 dark:bg-white/10 dark:text-white dark:group-hover:bg-white/15">
-            <RiAddLine className="size-3.5" />
-          </span>
+          <RiAddLine className="size-4 shrink-0" />
           <span className="truncate">New chat</span>
-        </button>
+        </Button>
 
-        <a
-          href={pathForPage("dashboard")}
+        <Button
+          variant="ghost"
+          className="h-8 w-full justify-start gap-2.5 rounded-md px-2.5 text-[13px] font-normal text-muted-foreground-1"
+          render={<a href={pathForPage("dashboard")} />}
+          nativeButton={false}
           onClick={(event) => {
             if (!shouldHandleLinkClick(event)) return;
             event.preventDefault();
             onBack();
           }}
-          className="flex h-10 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg px-3 text-start text-sm font-normal text-sidebar-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          <HomeLine className="size-5 shrink-0" />
+          <HomeLine className="size-4 shrink-0" />
           <span className="truncate">Home</span>
-        </a>
+        </Button>
 
-        <button
+        <Button
           type="button"
+          variant="ghost"
           onClick={() => setCommandOpen(true)}
-          className="flex h-10 w-full shrink-0 items-center gap-3 overflow-hidden rounded-lg px-3 text-start text-sm font-normal text-sidebar-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="h-8 w-full justify-start gap-2.5 rounded-md px-2.5 text-[13px] font-normal text-muted-foreground-1"
         >
-          <SearchLine className="size-5 shrink-0" />
+          <SearchLine className="size-4 shrink-0" />
           <span className="truncate">Search</span>
-        </button>
-
+        </Button>
       </div>
 
       {commandOpen && (
@@ -383,15 +383,15 @@ export default function ChatSidebar({
         />
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3">
-        <div className="space-y-1 pb-3">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2">
+        <div className="space-y-0.5 pb-3">
           {chats.length > 0 && (
-            <div className="group/recents flex h-7 items-center justify-between px-3">
+            <div className="group/recents flex h-7 items-center justify-between px-2.5">
               <button
                 type="button"
                 onClick={toggleRecents}
                 aria-expanded={!recentsCollapsed}
-                className="flex h-full items-center gap-1.5 rounded-md text-[13px] font-normal leading-none text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+                className="flex h-full items-center gap-1.5 rounded-md text-xs font-medium leading-none text-foreground/80 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
               >
                 <span className="leading-none">Recents</span>
                 {recentsCollapsed ? <ChevronRight className="size-3.5 shrink-0 translate-y-px" /> : <ChevronDown className="size-3.5 shrink-0 translate-y-px" />}
@@ -445,12 +445,12 @@ export default function ChatSidebar({
           )}
           {!recentsCollapsed && chatGroups.map(([group, groupedChats]) => (
             <section key={group} aria-label={group}>
-              <h3 className="px-3 pb-0.5 pt-1 text-xs font-normal text-muted-foreground/70">{group}</h3>
-              <div className="flex flex-col gap-0.5">
+              <h3 className="px-2.5 pb-0.5 pt-1 text-[11px] font-medium text-muted-foreground-2">{group}</h3>
+              <div className="flex flex-col gap-px">
                 {groupedChats.map((chat) => (
-                  <div key={chat.id} className={`chat-sidebar-item group rounded-lg ${activeChatId === chat.id ? "bg-accent" : "hover:bg-accent/60"}`}>
+                  <div key={chat.id} className={`chat-sidebar-item group rounded-md ${activeChatId === chat.id ? "bg-secondary" : "hover:bg-secondary/60"}`}>
                     {editing === chat.id ? (
-                      <div className="flex items-center gap-1 px-2 py-1">
+                      <div className="flex h-8 items-center gap-1 px-2">
                         <Input
                           autoFocus
                           value={title}
@@ -466,7 +466,7 @@ export default function ChatSidebar({
                         </Button>
                       </div>
                     ) : (
-                      <div className="flex items-center gap-1 px-3 py-2">
+                      <div className="flex h-8 items-center gap-1 px-2">
                         <a
                           href={pathForPage("chat", chat.id)}
                           onClick={(event) => {
@@ -474,7 +474,7 @@ export default function ChatSidebar({
                             event.preventDefault();
                             onSelect(chat.id);
                           }}
-                          className="flex min-w-0 flex-1 items-center text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                          className="flex h-full min-w-0 flex-1 items-center text-left text-[13px] text-foreground/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                         >
                           <span className={`truncate ${generatingChats[chat.id] ? "chat-title-generating" : ""}`}>
                             {generatingChats[chat.id] ? "Generating title" : chat.title}
@@ -522,9 +522,9 @@ export default function ChatSidebar({
               </div>
             </section>
           ))}
-          {chats.length === 0 && <p className="px-3 py-8 text-center text-xs text-tertiary">No conversations yet</p>}
+          {chats.length === 0 && <p className="px-2.5 py-8 text-center text-xs text-tertiary">No conversations yet</p>}
           {chats.length > 0 && filteredChats.length === 0 && !recentsCollapsed && (
-            <div className="px-3 py-8 text-center">
+            <div className="px-2.5 py-8 text-center">
               <p className="text-xs text-tertiary">No chats match this filter</p>
               <button
                 type="button"
@@ -538,20 +538,20 @@ export default function ChatSidebar({
         </div>
       </div>
 
-      <div className="shrink-0 p-3">
-        <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-card p-2 shadow-xs">
+      <div className="shrink-0 border-t-[0.5px] border-sidebar-border p-2">
+        <div className="flex items-center gap-2 rounded-md p-1">
           <button
             type="button"
             onClick={() => (onNavigate ? onNavigate("settings") : onBack())}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
           >
             <DisplayAvatar
               name={profile.name}
               src={profile.avatar}
               fallback="user"
-              className="size-8 rounded-full object-cover"
+              className="size-6 rounded-md object-cover"
             />
-            <span className="truncate text-sm font-normal text-foreground">{profile.name}</span>
+            <span className="truncate text-xs font-medium text-foreground">{profile.name}</span>
           </button>
           <Button
             type="button"

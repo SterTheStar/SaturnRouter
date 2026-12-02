@@ -3,6 +3,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { RiLoader4Line as LoaderCircle } from "@remixicon/react";
 import { formatTokens } from "../../lib/chat";
 
 type ContextUsageIndicatorProps = {
@@ -11,6 +12,7 @@ type ContextUsageIndicatorProps = {
   completionTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
+  loading?: boolean;
 };
 
 export default function ContextUsageIndicator({
@@ -19,6 +21,7 @@ export default function ContextUsageIndicator({
   completionTokens,
   cacheReadTokens,
   cacheWriteTokens,
+  loading = false,
 }: ContextUsageIndicatorProps) {
   // Cached input still occupies the model's context window. Cache counts are
   // informational and must not be subtracted from context usage.
@@ -31,15 +34,28 @@ export default function ContextUsageIndicator({
     <Tooltip>
       <TooltipTrigger
         render={<span />}
-        className="inline-flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        className="inline-flex size-7 items-center justify-center rounded-full text-muted-foreground-1 transition-colors hover:bg-secondary hover:text-foreground"
         aria-label={hasContextLimit ? "Context usage" : "Context usage, limit not configured"}
       >
-        <span
-          className="inline-flex size-[18px] items-center justify-center rounded-full"
-          style={{ background: `conic-gradient(currentColor ${percentage}%, color-mix(in srgb, currentColor 20%, transparent) 0)` }}
-        >
-          <span className="size-[12px] rounded-full bg-card" />
-        </span>
+        {loading ? (
+          <LoaderCircle className="size-4 animate-spin" />
+        ) : (
+          <svg viewBox="0 0 16 16" className="size-4 -rotate-90" aria-hidden="true">
+            <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeWidth="1.5" className="text-border-2" />
+            <circle
+              cx="8"
+              cy="8"
+              r="6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeDasharray={2 * Math.PI * 6}
+              strokeDashoffset={(2 * Math.PI * 6) * (1 - percentage / 100)}
+              className={percentage > 0 ? "text-foreground" : "text-muted-foreground-3"}
+            />
+          </svg>
+        )}
       </TooltipTrigger>
       <TooltipContent>
         <div className="space-y-0.5">

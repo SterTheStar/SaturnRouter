@@ -84,11 +84,11 @@ export default function StatsPage() {
     );
 
   return (
-    <div className="w-full space-y-6 p-6">
+    <div className="page-shell space-y-6">
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="font-heading text-2xl font-normal tracking-tight text-foreground">
+          <h1 className="page-title">
             {activeTab === "status" ? "Provider status" : "Usage statistics"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">

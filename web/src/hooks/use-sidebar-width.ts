@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 export const SIDEBAR_STORAGE_KEY = "saturn_sidebar_width";
-export const DEFAULT_SIDEBAR_WIDTH = 288; // 18rem / w-72
+export const DEFAULT_SIDEBAR_WIDTH = 240; // compact reference sidebar
 export const MIN_SIDEBAR_WIDTH = 220;
-export const MAX_SIDEBAR_WIDTH = 480;
+export const MAX_SIDEBAR_WIDTH = 330;
 
 export function useSidebarWidth() {
   const [width, setWidth] = useState<number>(() => {

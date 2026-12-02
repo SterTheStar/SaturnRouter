@@ -944,7 +944,7 @@ export default function ProviderDetailPage({
     );
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 p-4 sm:p-6">
+    <div className="page-shell space-y-6">
       <header className="flex min-w-0 items-center gap-2 border-b border-border pb-4 sm:gap-3">
         <Button variant="outline" size="sm" className="shrink-0" render={<a href={pathForPage("dashboard")} />} nativeButton={false} onClick={(event) => {
           if (!shouldHandleLinkClick(event)) return;
@@ -954,7 +954,7 @@ export default function ProviderDetailPage({
           <ArrowLeft className="size-4" />
           <span className="hidden sm:inline">Back</span>
         </Button>
-        <h1 className="min-w-0 flex-1 truncate font-heading text-lg font-normal tracking-tight text-foreground sm:text-2xl">{name || provider.name}</h1>
+        <h1 className="page-title min-w-0 flex-1 truncate">{name || provider.name}</h1>
         <div className="flex shrink-0 gap-1.5 sm:gap-2">
           <Button variant="ghost" size="sm" className="px-2 sm:px-2.5" onClick={discard} disabled={saving} aria-label="Discard changes">
             <CloseLine className="size-4 sm:hidden" />

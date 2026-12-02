@@ -620,10 +620,10 @@ export default function RequestLogsPage() {
   };
 
   return (
-    <div className="w-full space-y-6 p-6">
+    <div className="page-shell space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-normal tracking-tight text-foreground">
+          <h1 className="page-title">
             Request logs
           </h1>
           <p className="mt-1 text-sm text-tertiary">

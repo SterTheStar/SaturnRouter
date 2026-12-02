@@ -612,6 +612,8 @@ export interface ChatMessage {
   reasoning?: string;
   stats?: ChatStats | null;
   error?: string | null;
+  /** ISO timestamp; persisted rows carry it, optimistic rows set it locally. */
+  created_at?: string;
 }
 
 /** Sidebar listing row (no message bodies). */

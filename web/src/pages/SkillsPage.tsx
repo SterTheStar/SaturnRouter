@@ -591,13 +591,13 @@ export default function SkillsPage() {
   }, [viewSkill]);
 
   return (
-    <div className="w-full space-y-6 p-6">
+    <div className="page-shell space-y-6">
       {/* Top Header */}
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <RiSparklingLine className="size-6 text-primary" />
-            <h1 className="text-2xl font-normal tracking-tight text-foreground">
+            <h1 className="page-title">
               Skills &amp; Prompts
             </h1>
           </div>

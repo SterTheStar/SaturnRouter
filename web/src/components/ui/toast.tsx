@@ -66,7 +66,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             key={item.id}
             role="status"
             className={cn(
-              "chat-inline-notice pointer-events-auto flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-card-foreground shadow-[0px_4px_16px_0px_rgba(0,0,0,0.05)]",
+              "chat-inline-notice pointer-events-auto flex items-start gap-3 rounded-lg border-[0.5px] border-border-2 bg-popover p-3 text-card-foreground shadow-[0_12px_36px_rgb(0_0_0_/_0.32)]",
               item.type === "error" && "border-destructive/50",
               item.type === "success" && "border-success/40",
             )}

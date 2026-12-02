@@ -284,8 +284,8 @@ export default function SettingsPage({
   };
 
   return (
-    <div className="w-full space-y-6 p-6">
-      <h1 className="text-2xl font-normal tracking-tight text-foreground">
+    <div className="page-shell space-y-6">
+      <h1 className="page-title">
         Settings
       </h1>
       <Tabs tabs={tabs} active={activeTab} onChange={setActiveTab} />

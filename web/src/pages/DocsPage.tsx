@@ -180,7 +180,7 @@ function ExampleTabs({ sample, languages = ["cURL", "Node.js", "Python", "Rust"]
 }
 
 function SectionTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {
-  return <div className="mb-7 space-y-2"><p className="text-xs font-normal text-tertiary">{eyebrow}</p><h1 className="text-2xl font-normal tracking-tight text-foreground">{title}</h1><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p></div>;
+  return <div className="mb-7 space-y-2"><p className="text-xs font-normal text-tertiary">{eyebrow}</p><h1 className="page-title">{title}</h1><p className="max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p></div>;
 }
 
 const DocNavigationContext = createContext<((id: DocId) => void) | null>(null);
@@ -235,11 +235,11 @@ export default function DocsPage({ onBack }: { onBack: () => void }) {
           {(["Guide", "API reference", "Integrations"] as DocGroup[]).map((section) => {
             const items = filtered.filter((item) => item.group === section);
             if (!items.length) return null;
-            return <div key={section}><div className="mb-2 px-2 text-xs font-normal text-tertiary">{section}</div><div className="space-y-0.5">{items.map((item) => <button key={item.id} onClick={() => selectDoc(item.id)} className={`group flex w-full items-center justify-between rounded-lg px-2.5 py-2.5 text-left text-sm font-normal transition-colors ${active === item.id ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent hover:text-foreground"}`}><span>{item.title}</span>{active === item.id && <ArrowRight className="size-3.5 shrink-0" />}</button>)}</div></div>;
+             return <div key={section}><div className="mb-2 px-2 text-xs font-medium text-muted-foreground-2">{section}</div><div className="space-y-px">{items.map((item) => <button key={item.id} onClick={() => selectDoc(item.id)} className={`group flex h-8 w-full items-center justify-between rounded-md px-2.5 text-left text-[13px] font-normal transition-colors ${active === item.id ? "bg-secondary text-foreground" : "text-muted-foreground-1 hover:bg-secondary hover:text-foreground"}`}><span>{item.title}</span>{active === item.id && <ArrowRight className="size-3.5 shrink-0" />}</button>)}</div></div>;
           })}
           {!filtered.length && <div className="px-2 py-8 text-center text-sm text-muted-foreground">No documentation matches “{search}”.</div>}
         </nav>
-        <footer className="mt-6 shrink-0 border-t border-border pt-3 md:mt-0">
+        <footer className="mt-6 shrink-0 border-t-[0.5px] border-border-1 pt-3 md:mt-0">
           <div className="flex h-9 items-center justify-between gap-2">
             <button type="button" onClick={onBack} className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 text-sm font-normal text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong">
               <ArrowLeft className="size-4 shrink-0" />
@@ -254,7 +254,7 @@ export default function DocsPage({ onBack }: { onBack: () => void }) {
       <article className="min-w-0 px-5 py-7 md:px-10 md:py-9 lg:px-14">
         <div className="mx-auto max-w-4xl">
           <header className="mb-8 flex flex-wrap items-center justify-between gap-3">
-            <div><h1 className="text-2xl font-normal tracking-tight text-foreground">Developer documentation</h1><p className="mt-1 text-sm text-tertiary">API reference, integration guides, and working examples.</p></div>
+            <div><h1 className="page-title">Developer documentation</h1><p className="mt-1 text-sm text-tertiary">API reference, integration guides, and working examples.</p></div>
           </header>
           <div className="mb-7 flex items-center gap-2 text-xs text-tertiary"><a href="/docs#overview" onClick={(event) => { if (!shouldHandleLinkClick(event)) return; event.preventDefault(); selectDoc("overview"); }} className="hover:text-foreground hover:underline">Docs</a><span>/</span><span>{selected.group}</span><span>/</span><span className="text-foreground">{selected.title}</span></div>
           <div className="flex flex-col gap-5 [&>*]:!my-0">

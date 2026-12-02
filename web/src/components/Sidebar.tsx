@@ -61,12 +61,12 @@ export default function Sidebar({
 }) {
   return (
     <aside
-      style={{ width: `${width ?? 288}px`, maxWidth: "85vw" }}
-      className={`fixed inset-y-0 left-0 z-40 flex h-svh shrink-0 flex-col border-r border-border bg-sidebar text-sidebar-foreground md:sticky md:z-auto ${
+      style={{ width: `${width ?? 240}px`, maxWidth: "85vw" }}
+      className={`fixed inset-y-0 left-0 z-40 flex h-svh shrink-0 flex-col bg-chrome text-sidebar-foreground md:sticky md:top-0 md:h-dvh md:z-auto ${
         isResizing ? "transition-none select-none" : "transition-transform duration-200"
       } ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}
     >
-      <div className="relative flex h-16 shrink-0 items-center justify-center gap-3 px-5">
+      <div className="relative flex h-11 shrink-0 items-center gap-3 px-4">
         <a
           href={pathForPage("dashboard")}
           onClick={(event) => {
@@ -74,13 +74,12 @@ export default function Sidebar({
             event.preventDefault();
             onNavigate("dashboard");
           }}
-          className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
-          <SaturnMark className="size-8 shrink-0 text-foreground" />
+          <SaturnMark className="size-6 shrink-0 text-foreground" />
           <div className="flex min-w-0 items-baseline gap-2">
             <span
-              className="truncate text-2xl font-semibold tracking-tight text-foreground"
-              style={{ fontFamily: "'Playwrite NZ Basic', cursive" }}
+              className="truncate text-base font-semibold tracking-tight text-foreground"
             >
               Saturn
             </span>
@@ -89,12 +88,12 @@ export default function Sidebar({
         </a>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+      <nav aria-label="Main" className="flex-1 space-y-px overflow-y-auto p-2">
         {items.map(({ page, label, icon: Icon, badge }) => (
           <Button
             key={page}
             variant={currentPage === page ? "secondary" : "ghost"}
-            className="h-10 w-full justify-start gap-3 rounded-lg px-3 text-sm font-normal"
+            className={`h-8 w-full justify-start gap-2.5 rounded-md px-2.5 text-[13px] ${currentPage === page ? "font-medium text-foreground" : "font-normal text-muted-foreground-1"}`}
             render={<a href={pathForPage(page)} />}
             nativeButton={false}
             onClick={(event) => {
@@ -103,7 +102,7 @@ export default function Sidebar({
               onNavigate(page);
             }}
           >
-            <Icon className="size-5 shrink-0" />
+            <Icon className="size-4 shrink-0" />
             <span className="truncate">{label}</span>
             {page === "settings" && hasUpdate && (
               <span className="ml-auto flex items-center gap-1.5 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary border border-primary/30">
@@ -120,20 +119,20 @@ export default function Sidebar({
         ))}
       </nav>
 
-      <div className="shrink-0 p-3">
-        <div className="flex items-center gap-2 rounded-lg border border-border/60 bg-card p-2 shadow-xs">
+      <div className="shrink-0 border-t-[0.5px] border-sidebar-border p-2">
+        <div className="flex items-center gap-2 rounded-md p-1">
           <button
             type="button"
             onClick={() => onNavigate("settings")}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-lg p-1 text-left transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
+            className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1 text-left transition-colors hover:bg-sidebar-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-border-strong"
           >
             <DisplayAvatar
               name={profile.name}
               src={profile.avatar}
               fallback="user"
-              className="size-8 rounded-full object-cover"
+              className="size-6 rounded-md object-cover"
             />
-            <span className="truncate text-sm font-normal text-foreground">{profile.name}</span>
+            <span className="truncate text-xs font-medium text-foreground">{profile.name}</span>
           </button>
           <Button
             type="button"

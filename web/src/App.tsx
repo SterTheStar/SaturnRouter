@@ -287,7 +287,7 @@ export default function App() {
   return (
     <ToastProvider>
       <TooltipProvider>
-        <div className="flex h-svh min-h-0 overflow-hidden bg-background text-foreground">
+        <div className="flex h-svh min-h-0 overflow-hidden bg-chrome text-foreground md:gap-0 md:pl-0">
           {currentPage !== "docs" && (currentPage === "chat" ? (
             <ChatSidebar
               chats={chatSessions}
@@ -334,7 +334,14 @@ export default function App() {
               onClick={() => setMobileSidebarOpen(false)}
             />
           )}
-          <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain">
+          <main
+            data-slot="app-panel"
+            className={`min-h-0 min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:rounded-xl md:border-[0.5px] md:border-card-hairline md:shadow-[0_1px_3px_rgb(0_0_0_/_0.18)] ${
+              currentPage === "chat"
+                ? "flex flex-col overflow-hidden"
+                : "overflow-y-auto overscroll-y-contain"
+            }`}
+          >
             {updateInfo.hasUpdate && updateInfo.latestRelease && currentPage !== "chat" && (
               <UpdateNotificationBanner
                 version={updateInfo.latestRelease.version}
@@ -385,7 +392,6 @@ export default function App() {
                     setChatSessions(sortChats(created ? [created, ...list.filter((chat) => chat.id !== id)] : list));
                   }).catch(() => undefined);
                 }}
-                username={profile.name}
               />
             )}
             {currentPage === "provider-detail" && selectedProviderId && (

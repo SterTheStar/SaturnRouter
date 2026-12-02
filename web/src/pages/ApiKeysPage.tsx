@@ -165,9 +165,9 @@ export default function ApiKeysPage() {
     );
 
   return (
-    <div className="w-full space-y-6 p-6">
+    <div className="page-shell space-y-6">
       <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-normal tracking-tight text-foreground">
+        <h1 className="page-title">
           API keys
         </h1>
         <Button onClick={() => setCreateOpen(true)}>

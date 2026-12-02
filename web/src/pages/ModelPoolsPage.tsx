@@ -148,10 +148,10 @@ export default function ModelPoolsPage() {
     }
   };
 
-  return <div className="w-full space-y-6 p-6">
+  return <div className="page-shell space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="max-w-2xl">
-        <h1 className="text-2xl font-normal tracking-tight text-foreground">Compound models</h1>
+        <h1 className="page-title">Compound models</h1>
         <p className="mt-1 text-sm text-tertiary">Combine provider models with fallback or random routing.</p>
       </div>
       <div className="flex gap-2">

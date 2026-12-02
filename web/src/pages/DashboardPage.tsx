@@ -146,9 +146,9 @@ export default function DashboardPage({
       </div>
     );
   return (
-    <div className="w-full space-y-6 p-6">
+    <div className="page-shell space-y-6">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-normal tracking-tight text-foreground">
+        <h1 className="page-title">
           Providers
         </h1>
         <Button onClick={() => setAddOpen(true)}>

@@ -20,6 +20,7 @@ import { classifyChatError } from "../../lib/chat-errors";
 import { formatDuration, formatTokens, formatTps } from "../../lib/chat";
 import { useAttachmentPayload } from "../../hooks/use-attachment-payload";
 import { Markdown } from "./Markdown";
+import MessageActions, { MessageActionButton } from "./MessageActions";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
 function AssistantAudio({ audio }: { audio: { data?: string; format?: string; transcript?: string } }) {
@@ -136,7 +137,7 @@ function UserAttachments({
   attachments: NonNullable<ChatMessage["attachments"]>;
 }) {
   return (
-    <div className="mt-1.5 flex max-w-[85%] flex-wrap justify-end gap-1.5 sm:max-w-[75%]">
+    <div className="mt-1.5 flex max-w-[77%] flex-wrap justify-end gap-1.5">
       {attachments.map((attachment) => {
         const meta = attachment as ChatAttachmentMeta;
         if (meta.kind === "image") {
@@ -231,30 +232,11 @@ function ThinkingBlock({ content, streaming }: { content: string; streaming?: bo
   );
 }
 
-function ActionButton({
-  onClick,
-  title,
-  children,
-  destructive,
-}: {
-  onClick: () => void;
-  title: string;
-  children: React.ReactNode;
-  destructive?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={title}
-      aria-label={title}
-      className={`chat-action-button inline-flex size-7 items-center justify-center rounded-lg hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
-        destructive ? "hover:text-destructive" : "hover:text-foreground"
-      } text-tertiary`}
-    >
-      {children}
-    </button>
-  );
+function formatMessageTime(value?: string): string | undefined {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return undefined;
+  return new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" }).format(date);
 }
 
 function messageRawText(content: ChatMessage["content"]): string {
@@ -313,9 +295,9 @@ function ChatMessageView({
 
     if (editing) {
       return (
-        <div className="flex w-full flex-col items-end gap-2">
+        <div className="mx-auto flex w-full max-w-4xl flex-col items-end gap-2 px-4 pt-[var(--row-gap)]">
           <textarea
-            className="max-h-64 min-h-20 w-full max-w-[85%] resize-y rounded-[24px] rounded-br-lg border border-foreground/25 bg-surface px-4 py-2.5 text-base leading-6 text-foreground outline-none focus:border-foreground/40 sm:max-w-[75%]"
+            className="max-h-64 min-h-20 w-full max-w-[77%] resize-y rounded-[var(--radius-card)] border border-border-strong bg-secondary px-3 py-2 text-base leading-6 text-foreground outline-none focus:border-foreground/40"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             rows={4}
@@ -352,27 +334,34 @@ function ChatMessageView({
     }
 
     return (
-      <div className="group flex flex-col items-end">
+      <div className="group mx-auto flex w-full max-w-4xl flex-col items-end px-4 pt-[var(--row-gap)]">
         {text && (
-          <div className="chat-message-user chat-message-enter max-w-[85%] rounded-[24px] rounded-br-lg bg-surface px-4 py-2.5 text-base leading-6 tracking-[-0.32px] text-foreground whitespace-pre-wrap sm:max-w-[75%]">
+          <div className="chat-message-user chat-message-enter max-w-[77%] rounded-[var(--radius-card)] bg-secondary px-3 py-2 text-base leading-6 tracking-[-0.32px] text-foreground whitespace-pre-wrap">
             {text}
           </div>
         )}
         {message.attachments?.length ? (
           <UserAttachments chatId={chatId} messageId={message.id} attachments={message.attachments} />
         ) : null}
-        {!streaming && onEdit && (
-          <div className="mt-1 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-            <ActionButton
-              onClick={() => {
-                setDraft(messageRawText(message.content));
-                setEditing(true);
-              }}
-              title="Edit and resend"
-            >
-              <EditLine className="size-3.5" />
-            </ActionButton>
-          </div>
+        {!streaming && (text || onEdit) && (
+          <MessageActions timestamp={formatMessageTime(message.created_at)}>
+            {text && (
+              <MessageActionButton onClick={() => void copyMessage()} title={copied ? "Copied" : "Copy message"}>
+                {copied ? <CheckLine className="size-3 text-primary" /> : <CopyLine className="size-3" />} Copy
+              </MessageActionButton>
+            )}
+            {onEdit && (
+              <MessageActionButton
+                onClick={() => {
+                  setDraft(messageRawText(message.content));
+                  setEditing(true);
+                }}
+                title="Edit and resend"
+              >
+                <EditLine className="size-3" /> Edit
+              </MessageActionButton>
+            )}
+          </MessageActions>
         )}
       </div>
     );
@@ -381,67 +370,80 @@ function ChatMessageView({
   const classified = message.error ? classifyChatError(message.error) : null;
 
   return (
-    <div className={`group min-w-0 max-w-full text-base leading-6 tracking-[-0.32px] ${streaming ? "" : "chat-message-enter"}`}>
-      {message.reasoning ? (
-        <ThinkingBlock content={message.reasoning} streaming={streaming} />
-      ) : null}
-      {typeof message.content === "string" && message.content ? (
-        <Markdown content={message.content} streaming={streaming} />
-      ) : message.content && typeof message.content === "object" && (message.content as any).audio ? (
-        <><Markdown content={(message.content as any).content ?? ""} streaming={streaming} /><AssistantAudio audio={(message.content as any).audio} /></>
-      ) : streaming ? (
-        <div className="flex items-center gap-2 py-1 text-muted-foreground" role="status" aria-live="polite">
-          <LoaderCircle className="size-4 animate-spin text-primary" />
-          <span className="text-xs">{message.content === "" ? "Thinking" : "Continuing response"}</span>
-        </div>
-      ) : null}
-      {classified ? (
-        <div className="chat-error-panel mt-3 rounded-lg border border-destructive/25 bg-destructive/5 px-3.5 py-3 text-xs text-destructive" role="alert">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="font-normal">{classified.title}</p>
-              {classified.hint && classified.kind !== "unknown" && (
-                <p className="mt-0.5 text-destructive/80">{classified.hint}</p>
-              )}
-              {message.error && (
-                <p className="mt-1 break-all text-destructive/70">{message.error}</p>
-              )}
-            </div>
-            {classified.retryable && onRegenerate && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10"
-                onClick={onRegenerate}
-              >
-                <RefreshLine className="mr-1 size-3.5" /> Retry
-              </Button>
-            )}
+    <div className={`group mx-auto w-full max-w-4xl px-4 pt-[var(--row-gap)] text-base leading-6 tracking-[-0.32px] ${streaming ? "" : "chat-message-enter"}`}>
+      <div className="min-w-0 max-w-full py-2">
+        {message.reasoning ? (
+          <div className="message-section">
+            <ThinkingBlock content={message.reasoning} streaming={streaming} />
           </div>
-        </div>
-      ) : null}
-      {message.stats && typeof message.content === "string" ? (
-        <ChatStatsFooter stats={message.stats} modelName={modelName} model={model} />
-      ) : null}
+        ) : null}
+        {typeof message.content === "string" && message.content ? (
+          <div className="message-section">
+            <Markdown content={message.content} streaming={streaming} />
+          </div>
+        ) : message.content && typeof message.content === "object" && (message.content as any).audio ? (
+          <div className="message-section">
+            <Markdown content={(message.content as any).content ?? ""} streaming={streaming} />
+            <AssistantAudio audio={(message.content as any).audio} />
+          </div>
+        ) : streaming ? (
+          <div className="flex items-center gap-2 py-1 text-muted-foreground" role="status" aria-live="polite">
+            <LoaderCircle className="size-4 animate-spin text-primary" />
+            <span className="text-xs">{message.content === "" ? "Thinking" : "Continuing response"}</span>
+          </div>
+        ) : null}
+        {classified ? (
+          <div className="message-section">
+            <div className="chat-error-panel rounded-lg border border-destructive/25 bg-destructive/5 px-3.5 py-3 text-xs text-destructive" role="alert">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-normal">{classified.title}</p>
+                  {classified.hint && classified.kind !== "unknown" && (
+                    <p className="mt-0.5 text-destructive/80">{classified.hint}</p>
+                  )}
+                  {message.error && (
+                    <p className="mt-1 break-all text-destructive/70">{message.error}</p>
+                  )}
+                </div>
+                {classified.retryable && onRegenerate && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="shrink-0 border-destructive/40 text-destructive hover:bg-destructive/10"
+                    onClick={onRegenerate}
+                  >
+                    <RefreshLine className="mr-1 size-3.5" /> Retry
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : null}
+        {message.stats && typeof message.content === "string" ? (
+          <div className="message-section">
+            <ChatStatsFooter stats={message.stats} modelName={modelName} model={model} />
+          </div>
+        ) : null}
+      </div>
       {!streaming && (onRegenerate || onDelete) && (
-        <div className="mt-1.5 flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+        <MessageActions timestamp={formatMessageTime(message.created_at)}>
           {typeof message.content === "string" && message.content && (
-            <ActionButton onClick={() => void copyMessage()} title={copied ? "Copied" : "Copy response"}>
-              {copied ? <CheckLine className="size-3.5 text-primary" /> : <CopyLine className="size-3.5" />}
-            </ActionButton>
+            <MessageActionButton onClick={() => void copyMessage()} title={copied ? "Copied" : "Copy response"}>
+              {copied ? <CheckLine className="size-3 text-primary" /> : <CopyLine className="size-3" />} Copy
+            </MessageActionButton>
           )}
           {canRegenerate && onRegenerate && (
-            <ActionButton onClick={onRegenerate} title="Regenerate response">
-              <RefreshLine className="size-3.5" />
-            </ActionButton>
+            <MessageActionButton onClick={onRegenerate} title="Regenerate response">
+              <RefreshLine className="size-3" /> Retry
+            </MessageActionButton>
           )}
           {onDelete && (
-            <ActionButton onClick={onDelete} title="Delete message" destructive>
-              <DeleteBinLine className="size-3.5" />
-            </ActionButton>
+            <MessageActionButton onClick={onDelete} title="Delete message" destructive>
+              <DeleteBinLine className="size-3" /> Delete
+            </MessageActionButton>
           )}
-        </div>
+        </MessageActions>
       )}
     </div>
   );
