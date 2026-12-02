@@ -10,6 +10,11 @@ const OPENAI_PATH = "/v1/chat/completions";
 const ANTHROPIC_PATH = "/v1/messages";
 const GROK_PATH = "/v1/responses";
 
+/** Wire endpoints exposed by the Ingrazzio gateway. */
+export const JUNIE_CHAT_PATH = OPENAI_PATH;
+export const JUNIE_ANTHROPIC_PATH = ANTHROPIC_PATH;
+export const JUNIE_RESPONSES_PATH = GROK_PATH;
+
 /** Model families exposed by the integration. Others (e.g. Gemini) are ignored. */
 export const JUNIE_DISCOVERY_VENDORS: readonly JunieVendor[] = ["openai", "anthropic", "grok"];
 

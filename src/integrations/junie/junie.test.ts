@@ -7,6 +7,8 @@ import {
 import {
   junieHeaders,
   juniePayload,
+  junieRoute,
+  junieRequiresResponses,
   junieBaseUrl,
   junieModels,
   junieValidate,
@@ -133,6 +135,49 @@ describe("junie constants and payload", () => {
     const grok = juniePayload(body, "grok-4.5");
     expect(grok.model).toBe("grok-4.5");
     expect(grok.input).toBeDefined();
+  });
+
+  test("function tools with a reasoning effort are routed to /v1/responses", () => {
+    const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
+    const body = {
+      messages: [{ role: "user", content: "ping" }],
+      tools,
+      reasoning_effort: "low",
+    };
+    expect(junieRequiresResponses(body)).toBe(true);
+    const route = junieRoute(body, "gpt-6-luna");
+    expect(route).toEqual({ path: "/v1/responses", protocol: "responses" });
+
+    const payload = juniePayload(body, "gpt-6-luna", "openai", route.protocol);
+    expect(payload.model).toBe("gpt-6-luna");
+    expect(payload.input).toBeDefined();
+    expect(payload.reasoning).toEqual({ effort: "low" });
+    expect(payload.tools?.[0]?.name).toBe("get_weather");
+  });
+
+  test("tools without a reasoning effort stay on the Chat Completions route", () => {
+    const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
+
+    expect(junieRequiresResponses({ tools })).toBe(false);
+    expect(junieRoute({ tools }, "gpt-6-luna")).toEqual({
+      path: "/v1/chat/completions",
+      protocol: "chat_completions",
+    });
+
+    expect(junieRequiresResponses({ tools, reasoning_effort: "none" })).toBe(false);
+    expect(junieRoute({ tools, reasoning_effort: "none" }, "gpt-6-luna").path).toBe("/v1/chat/completions");
+  });
+
+  test("family routes are fixed regardless of tools", () => {
+    const tools = [{ type: "function", function: { name: "get_weather", parameters: { type: "object" } } }];
+    expect(junieRoute({ tools, reasoning_effort: "high" }, "claude-sonnet-5")).toEqual({
+      path: "/v1/messages",
+      protocol: "anthropic",
+    });
+    expect(junieRoute({ tools, reasoning_effort: "high" }, "grok-4.5")).toEqual({
+      path: "/v1/responses",
+      protocol: "responses",
+    });
   });
 });
 

@@ -8,8 +8,11 @@ import {
   emailFromJwt,
 } from "./junie-auth.service";
 import {
+  JUNIE_ANTHROPIC_PATH,
+  JUNIE_CHAT_PATH,
   JUNIE_DEFAULT_BASE_URL,
   JUNIE_DISCOVERY_VENDORS,
+  JUNIE_RESPONSES_PATH,
   inferJunieVendor,
   isJunieJwt,
   junieAgentHeader,
@@ -90,11 +93,39 @@ function junieStreamOptions(value: unknown): Record<string, any> {
   return { ...(value && typeof value === "object" ? value : {}), include_usage: true };
 }
 
+function junieProtocolForVendor(vendor: string): Protocol {
+  return vendor === "anthropic" ? "anthropic" : vendor === "grok" ? "responses" : "chat_completions";
+}
+
+/**
+ * OpenAI models cannot combine function tools with a reasoning effort on
+ * `/v1/chat/completions`; the gateway requires `/v1/responses` in that case.
+ */
+export function junieRequiresResponses(body: Record<string, any>): boolean {
+  const tools = Array.isArray(body?.tools) && body.tools.length > 0;
+  if (!tools) return false;
+  const effort = body?.reasoning_effort ?? body?.reasoning?.effort ?? body?.effort;
+  return typeof effort === "string" && effort.trim().toLowerCase() !== "none";
+}
+
+/** Choose the upstream endpoint and wire protocol for a request. */
+export function junieRoute(
+  body: Record<string, any>,
+  model: string,
+): { path: string; protocol: Protocol } {
+  const vendor = junieModelSpec(model).vendor;
+  if (vendor === "anthropic") return { path: JUNIE_ANTHROPIC_PATH, protocol: "anthropic" };
+  if (vendor === "grok" || junieRequiresResponses(body))
+    return { path: JUNIE_RESPONSES_PATH, protocol: "responses" };
+  return { path: JUNIE_CHAT_PATH, protocol: "chat_completions" };
+}
+
 /** Build the upstream payload for the model's wire protocol. */
 export function juniePayload(
   body: Record<string, any>,
   model: string,
   vendor = junieModelSpec(model).vendor,
+  protocol = junieProtocolForVendor(vendor),
 ): Record<string, any> {
   const rest: Record<string, any> = Object.fromEntries(
     Object.entries(body ?? {}).filter(
@@ -102,7 +133,7 @@ export function juniePayload(
     ),
   );
   const withModel: Record<string, any> = { ...rest, model };
-  if (vendor === "openai") {
+  if (protocol === "chat_completions") {
     // The free tier rejects `max_tokens`; it uses `max_completion_tokens`.
     const { max_tokens, ...openaiRest } = withModel;
     const payload: Record<string, any> =
@@ -113,8 +144,9 @@ export function juniePayload(
     if (payload.stream === true) payload.stream_options = junieStreamOptions(payload.stream_options);
     return payload;
   }
-  const target: Protocol = vendor === "anthropic" ? "anthropic" : "responses";
-  return convertRequest("chat_completions", target, withModel);
+  // Responses/Messages have no `stream_options`; usage is implicit.
+  delete withModel.stream_options;
+  return convertRequest("chat_completions", protocol, withModel);
 }
 
 async function throwUpstream(response: Response, action: string): Promise<never> {
@@ -139,26 +171,27 @@ export async function junieResponses(
 ): Promise<Response> {
   const auth = await ensureJunieToken(credential.id);
   const spec = junieModelSpec(model);
+  const route = junieRoute(body, model);
   const started = performance.now();
-  const response = await fetch(`${junieBaseUrl(endpoint)}${spec.path}`, {
+  const response = await fetch(`${junieBaseUrl(endpoint)}${route.path}`, {
     method: "POST",
     headers: junieHeaders(auth.id_token!, customHeaders, model),
-    body: JSON.stringify(juniePayload(body, model, spec.vendor)),
+    body: JSON.stringify(juniePayload(body, model, spec.vendor, route.protocol)),
     signal,
   });
   logger.debug("Junie response received", {
     model,
     vendor: spec.vendor,
+    path: route.path,
     status: response.status,
     duration_ms: Math.round(performance.now() - started),
   });
   if (!response.ok) await throwUpstream(response, "Junie chat");
 
-  if (spec.vendor === "openai") return response;
-  const from: Protocol = spec.vendor === "anthropic" ? "anthropic" : "responses";
-  if (body.stream) return convertStream(from, "chat_completions", response, model);
+  if (route.protocol === "chat_completions") return response;
+  if (body.stream) return convertStream(route.protocol, "chat_completions", response, model);
   const upstream = await response.json().catch(() => null);
-  return jsonResponse(convertResponse(from, "chat_completions", upstream ?? {}));
+  return jsonResponse(convertResponse(route.protocol, "chat_completions", upstream ?? {}));
 }
 
 export async function junieModels(
