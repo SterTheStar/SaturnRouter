@@ -11,6 +11,23 @@ function asRecord(value: unknown): AnyRecord {
     : {};
 }
 
+/** Collapse a Chat Completions message content (string or content-part array) into text. */
+function chatTextContent(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((part: any) => part?.type === "text")
+    .map((part: any) => part.text ?? "")
+    .join("");
+}
+
+/** Anthropic metadata only accepts `user_id`; drop unsupported Chat Completions keys. */
+function chatMetadataToAnthropic(metadata: unknown, user: unknown): AnyRecord | undefined {
+  if (user === undefined && metadata === undefined) return undefined;
+  const userId = user ?? asRecord(metadata).user_id;
+  return userId === undefined ? undefined : { user_id: userId };
+}
+
 function dataOfSseEvent(event: string): { event: string; data: string } {
   let eventName = "message";
   const data: string[] = [];
@@ -29,7 +46,11 @@ function responseContentPart(part: any): any[] {
   if (part.type === "input_image" || part.type === "image_url") {
     const image = part.image_url ?? part.url;
     const url = typeof image === "string" ? image : image?.url;
-    return [{ type: "image_url", image_url: { url, ...(image?.detail ? { detail: image.detail } : {}) } }];
+    if (!url && part.file_id)
+      throw new Error("Responses input_image file_id cannot be represented as a Chat Completions image URL");
+    if (!url) throw new Error("Image content requires an image URL");
+    const detail = (typeof image === "object" && image?.detail) || part.detail;
+    return [{ type: "image_url", image_url: { url, ...(detail ? { detail } : {}) } }];
   }
   if (part.type === "input_audio" || part.type === "audio_url") {
     const audio = part.input_audio ?? part.audio_url ?? part;
@@ -141,7 +162,7 @@ function responseToolChoice(choice: any) {
 }
 
 function chatToolChoiceToResponses(choice: any) {
-  if (choice?.type === "function") return { type: "function", name: choice.function?.name };
+  if (choice?.type === "function") return { type: "function", name: choice.function?.name ?? choice.name };
   return choice;
 }
 
@@ -231,8 +252,8 @@ function anthropicInputToMessages(body: AnyRecord): any[] {
     if (message.role === "assistant") {
       messages.push({ role: "assistant", content: normal.length ? normal : null, ...(thoughts.length ? { reasoning_content: thoughts.join("") } : {}), ...(calls.length ? { tool_calls: calls } : {}) });
     } else {
-      if (normal.length) messages.push({ role: "user", content: normal });
       messages.push(...results);
+      if (normal.length) messages.push({ role: "user", content: normal });
       continue;
     }
     messages.push(...results);
@@ -261,6 +282,8 @@ export function requestToChat(from: Protocol, body: unknown): AnyRecord {
     const responseFormat = format?.type === "json_schema"
       ? { type: "json_schema", json_schema: { name: format.json_schema?.name ?? format.name, description: format.json_schema?.description ?? format.description, schema: format.json_schema?.schema ?? format.schema, strict: format.json_schema?.strict ?? format.strict } }
       : format?.type ? { type: format.type } : undefined;
+    const reasoningEffort = source.reasoning_effort ?? source.reasoning?.effort ?? source.effort;
+    const extraReasoning = source.reasoning && Object.keys(source.reasoning).some((key) => key !== "effort");
     return {
       model: source.model,
       messages: inputToMessages(source.input, source.instructions),
@@ -268,14 +291,12 @@ export function requestToChat(from: Protocol, body: unknown): AnyRecord {
       ...(source.max_output_tokens !== undefined ? { max_output_tokens: source.max_output_tokens } : {}),
       ...(source.temperature !== undefined ? { temperature: source.temperature } : {}),
       ...(source.top_p !== undefined ? { top_p: source.top_p } : {}),
-      ...(source.reasoning?.effort !== undefined ? { reasoning_effort: source.reasoning.effort } : {}),
-      ...(source.reasoning !== undefined ? { reasoning: source.reasoning } : {}),
+      ...(reasoningEffort !== undefined ? { reasoning_effort: reasoningEffort } : {}),
+      ...(extraReasoning ? { reasoning: source.reasoning } : {}),
       ...(source.tools !== undefined ? { tools: responseToolsToChat(source.tools) } : {}),
       ...(source.tool_choice !== undefined ? { tool_choice: responseToolChoice(source.tool_choice) } : {}),
       ...(source.parallel_tool_calls !== undefined ? { parallel_tool_calls: source.parallel_tool_calls } : {}),
       ...(source.max_tool_calls !== undefined ? { max_tool_calls: source.max_tool_calls } : {}),
-      ...(source.reasoning_effort !== undefined ? { reasoning_effort: source.reasoning_effort } : {}),
-      ...(source.effort !== undefined ? { effort: source.effort } : {}),
       ...(source.metadata !== undefined ? { metadata: source.metadata } : {}),
       ...(source.service_tier !== undefined ? { service_tier: source.service_tier } : {}),
       ...(source.modalities !== undefined ? { modalities: source.modalities } : {}),
@@ -354,7 +375,12 @@ function chatMessagesToResponses(messages: any[]) {
       continue;
     }
     if (message.role === "tool") {
-      input.push({ type: "function_call_output", call_id: message.tool_call_id, output: typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? null) });
+      const output = typeof message.content === "string"
+        ? message.content
+        : Array.isArray(message.content)
+          ? chatTextContent(message.content)
+          : JSON.stringify(message.content ?? null);
+      input.push({ type: "function_call_output", call_id: message.tool_call_id, output });
       continue;
     }
     if (message.role === "assistant" && message.reasoning_content) input.push({ type: "reasoning", summary: [{ type: "summary_text", text: message.reasoning_content }] });
@@ -366,7 +392,15 @@ function chatMessagesToResponses(messages: any[]) {
         : message.content.flatMap(responseContentPart).map((part: any) => chatContentPartToResponses(part, textType));
       input.push({ type: "message", role: message.role, content });
     }
-    for (const call of message.tool_calls ?? []) input.push({ type: "function_call", call_id: call.id, name: call.function?.name, arguments: call.function?.arguments ?? "{}" });
+    for (const call of message.tool_calls ?? []) {
+      const args = call.function?.arguments;
+      input.push({
+        type: "function_call",
+        call_id: call.id,
+        name: call.function?.name,
+        arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}),
+      });
+    }
   }
   return { input, ...(instructions.length ? { instructions: instructions.join("\n\n") } : {}) };
 }
@@ -376,14 +410,14 @@ export function requestFromChat(to: Protocol, body: unknown): AnyRecord {
   const source = asRecord(body);
   if (to === "chat_completions") return { ...source };
   const unsupportedChatFields: Record<Exclude<Protocol, "chat_completions">, string[]> = {
-    responses: ["n", "presence_penalty", "frequency_penalty", "logit_bias", "logprobs", "top_logprobs", "functions", "function_call", "modalities", "audio", "prediction", "web_search_options", "stream_options", "top_k", "prompt_cache_retention"],
-    anthropic: ["n", "presence_penalty", "frequency_penalty", "logit_bias", "logprobs", "top_logprobs", "functions", "function_call", "modalities", "audio", "prediction", "web_search_options", "stream_options", "max_tool_calls", "safety_identifier", "prompt_cache_key", "prompt_cache_retention"],
+    responses: ["n", "presence_penalty", "frequency_penalty", "logit_bias", "logprobs", "top_logprobs", "functions", "function_call", "modalities", "audio", "prediction", "web_search_options", "stream_options", "top_k", "prompt_cache_retention", "seed"],
+    anthropic: ["n", "presence_penalty", "frequency_penalty", "logit_bias", "logprobs", "top_logprobs", "functions", "function_call", "modalities", "audio", "prediction", "web_search_options", "stream_options", "max_tool_calls", "safety_identifier", "prompt_cache_key", "prompt_cache_retention", "seed"],
   };
   const unsupported = unsupportedChatFields[to].find((field) => source[field] !== undefined && !(field === "n" && source[field] === 1));
   if (unsupported) throw new Error(`${unsupported} cannot be represented in ${to}; conversion would lose request semantics`);
   if (to === "anthropic" && Array.isArray(source.tools) && source.tools.some((tool: any) => tool?.function?.strict !== undefined))
     throw new Error("Chat Completions strict tool schemas cannot be represented by Anthropic Messages");
-  if (to === "responses" && source.reasoning_effort !== undefined && source.reasoning !== undefined)
+  if (to === "responses" && source.reasoning_effort !== undefined && source.reasoning !== undefined && source.reasoning.effort !== source.reasoning_effort)
     throw new Error("Chat Completions reasoning_effort and reasoning conflict; only one can be converted to Responses");
   if (to === "responses") {
     const converted = chatMessagesToResponses(source.messages ?? []);
@@ -397,6 +431,8 @@ export function requestFromChat(to: Protocol, body: unknown): AnyRecord {
       ...(source.tools !== undefined ? { tools: source.tools.map((tool: any) => ({ type: "function", name: tool.function?.name, description: tool.function?.description, parameters: tool.function?.parameters, strict: tool.function?.strict })) } : {}),
       ...(source.tool_choice !== undefined ? { tool_choice: chatToolChoiceToResponses(source.tool_choice) } : {}),
       ...(source.parallel_tool_calls !== undefined ? { parallel_tool_calls: source.parallel_tool_calls } : {}),
+      ...(source.max_tool_calls !== undefined ? { max_tool_calls: source.max_tool_calls } : {}),
+      ...(source.safety_identifier !== undefined ? { safety_identifier: source.safety_identifier } : {}),
       ...(source.response_format?.type === "json_schema" ? { text: { format: { type: "json_schema", ...source.response_format.json_schema } } } : source.response_format?.type === "json_object" ? { text: { format: { type: "json_object" } } } : {}),
       ...(source.metadata !== undefined ? { metadata: source.metadata } : {}),
       ...(source.store !== undefined ? { store: source.store } : {}),
@@ -411,11 +447,12 @@ export function requestFromChat(to: Protocol, body: unknown): AnyRecord {
   let system: any;
   for (const message of source.messages ?? []) {
     if (message.role === "system" || message.role === "developer") {
-      system = [...(Array.isArray(system) ? system : system === undefined ? [] : [{ type: "text", text: system }]), { type: "text", text: typeof message.content === "string" ? message.content : JSON.stringify(message.content) }];
+      const text = chatTextContent(message.content);
+      system = [...(Array.isArray(system) ? system : system === undefined ? [] : [{ type: "text", text: system }]), ...(text ? [{ type: "text", text }] : [])];
       continue;
     }
     if (message.role === "tool") {
-      messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: message.tool_call_id, content: typeof message.content === "string" ? message.content : JSON.stringify(message.content ?? null) }] });
+      messages.push({ role: "user", content: [{ type: "tool_result", tool_use_id: message.tool_call_id, content: typeof message.content === "string" ? message.content : chatTextContent(message.content) }] });
       continue;
     }
     const content: any[] = [];
@@ -441,7 +478,8 @@ export function requestFromChat(to: Protocol, body: unknown): AnyRecord {
   }
   const choice = source.tool_choice;
   const toolChoice = chatToolChoiceToAnthropic(choice);
-  const parallelDisabled = choice?.disable_parallel_tool_calls ?? (source.parallel_tool_calls === false);
+  const parallelDisabled = choice?.disable_parallel_tool_calls ?? (source.parallel_tool_calls === undefined ? undefined : !source.parallel_tool_calls);
+  const metadata = chatMetadataToAnthropic(source.metadata, source.user);
   return {
     model: source.model,
     messages,
@@ -456,7 +494,7 @@ export function requestFromChat(to: Protocol, body: unknown): AnyRecord {
     ...(source.reasoning?.effort || source.reasoning_effort ? { output_config: { effort: source.reasoning?.effort ?? source.reasoning_effort } } : {}),
     ...(source.response_format?.type === "json_schema" ? { output_config: { ...(source.reasoning?.effort || source.reasoning_effort ? { effort: source.reasoning?.effort ?? source.reasoning_effort } : {}), format: { type: "json_schema", name: source.response_format.json_schema?.name ?? "response", schema: source.response_format.json_schema?.schema } } } : {}),
     ...(source.response_format?.type === "json_object" ? { output_config: { ...(source.reasoning?.effort || source.reasoning_effort ? { effort: source.reasoning?.effort ?? source.reasoning_effort } : {}), format: { type: "json_object" } } } : {}),
-    ...(source.user !== undefined ? { metadata: { ...(source.metadata ?? {}), user_id: source.user } } : source.metadata !== undefined ? { metadata: source.metadata } : {}),
+    ...(metadata ? { metadata } : {}),
     ...(source.prompt_cache_key !== undefined ? { prompt_cache_key: source.prompt_cache_key } : {}),
     stream: source.stream ?? false,
   };
@@ -464,6 +502,7 @@ export function requestFromChat(to: Protocol, body: unknown): AnyRecord {
 
 /** Convert a request directly between any two protocols through canonical Chat Completions. */
 export function convertRequest(from: Protocol, to: Protocol, body: unknown): AnyRecord {
+  if (from === to) return asRecord(body);
   return requestFromChat(to, requestToChat(from, body));
 }
 
@@ -482,18 +521,19 @@ export function anthropicResponseToChat(response: AnyRecord) {
   const text = content.filter((part: any) => part.type === "text").map((part: any) => part.text ?? "").join("");
   const reasoning = content.filter((part: any) => part.type === "thinking").map((part: any) => part.thinking ?? "").join("");
   const toolCalls = content.filter((part: any) => part.type === "tool_use").map((part: any, index: number) => ({ index, id: part.id ?? `call_${index}`, type: "function", function: { name: part.name ?? "", arguments: JSON.stringify(part.input ?? {}) } }));
-  const refusal = content.filter((part: any) => part.type === "redacted_thinking").map(() => "This response contains redacted reasoning.").join("");
+  const unsupported = content.find((part: any) => ["server_tool_use", "web_search_tool_result", "mcp_tool_use", "mcp_tool_result"].includes(part.type));
+  if (unsupported) throw new Error(`Anthropic content block type "${unsupported.type}" cannot be represented as a Chat Completion`);
   const cacheRead = Number(response.usage?.cache_read_input_tokens ?? 0);
   const cacheWrite = Number(response.usage?.cache_creation_input_tokens ?? 0);
-  const stopReason = response.stop_reason === "max_tokens" ? "length" : response.stop_reason === "tool_use" ? "tool_calls" : response.stop_reason === "stop_sequence" ? "stop" : "stop";
-  return { id: response.id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: response.model, choices: [{ index: 0, message: { role: "assistant", content: text || null, ...(reasoning ? { reasoning_content: reasoning } : {}), ...(refusal ? { refusal } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: response.stop_reason === "max_tokens" ? "length" : toolCalls.length ? "tool_calls" : stopReason }], usage: { ...usageFromAnthropic(response.usage), prompt_tokens_details: { cached_tokens: cacheRead }, cache_creation_input_tokens: cacheWrite } };
+  const stopReason = response.stop_reason === "max_tokens" ? "length" : response.stop_reason === "tool_use" ? "tool_calls" : response.stop_reason === "refusal" ? "content_filter" : "stop";
+  return { id: response.id, object: "chat.completion", created: Math.floor(Date.now() / 1000), model: response.model, choices: [{ index: 0, message: { role: "assistant", content: text || null, ...(reasoning ? { reasoning_content: reasoning } : {}), ...(toolCalls.length ? { tool_calls: toolCalls } : {}) }, finish_reason: response.stop_reason === "max_tokens" ? "length" : toolCalls.length ? "tool_calls" : stopReason }], usage: { ...usageFromAnthropic(response.usage), prompt_tokens_details: { cached_tokens: cacheRead }, cache_creation_input_tokens: cacheWrite } };
 }
 
 function stopReasonToAnthropic(reason: any) {
   if (reason === "length") return "max_tokens";
   if (reason === "tool_calls" || reason === "function_call") return "tool_use";
-  if (reason === "stop") return "end_turn";
-  return null;
+  if (reason === "content_filter") return "refusal";
+  return "end_turn";
 }
 
 /** Convert a canonical Chat Completion response to an Anthropic Message. */
@@ -505,7 +545,7 @@ export function chatCompletionToAnthropic(completion: AnyRecord) {
   if (message.audio) throw new Error("Audio output cannot be represented by Anthropic Messages");
   const content: any[] = [];
   if (message.reasoning_content || message.reasoning) throw new Error("Chat Completions reasoning content cannot be converted into Anthropic thinking without a provider-issued signature");
-  const responseText = typeof message.content === "string" ? message.content : "";
+  const responseText = chatTextContent(message.content);
   const refusalText = typeof message.refusal === "string" ? message.refusal : "";
   if (refusalText && responseText.startsWith(refusalText)) {
     content.push({ type: "text", text: refusalText });
@@ -558,14 +598,20 @@ export function chatCompletionToResponse(completion: AnyRecord) {
     });
   }
   if (message.reasoning_content || message.reasoning) output.push({ id: `rs_${id.slice(5)}_reasoning`, type: "reasoning", summary: [{ type: "summary_text", text: message.reasoning_content ?? message.reasoning }] });
-  if (typeof message.content === "string" && message.content && !message.refusal) output.push({ id: `msg_${id.slice(5)}_message`, type: "message", status: "completed", role: "assistant", content: [{ type: "output_text", text: message.content, annotations: [] }] });
-  else if (typeof message.content === "string" && message.content && message.refusal) output.push({ id: `msg_${id.slice(5)}_message`, type: "message", status: "completed", role: "assistant", content: [{ type: "refusal", refusal: message.refusal }, ...(message.content.startsWith(message.refusal) && message.content.length > message.refusal.length ? [{ type: "output_text", text: message.content.slice(message.refusal.length), annotations: [] }] : [])] });
-  else if (message.refusal) output.push({ id: `msg_${id.slice(5)}_refusal`, type: "message", status: "completed", role: "assistant", content: [{ type: "refusal", refusal: message.refusal }] });
+  const responseText = chatTextContent(message.content);
+  const refusalText = typeof message.refusal === "string" ? message.refusal : "";
+  if (responseText && !refusalText) {
+    output.push({ id: `msg_${id.slice(5)}_message`, type: "message", status: "completed", role: "assistant", content: [{ type: "output_text", text: responseText, annotations: [] }] });
+  } else if (refusalText) {
+    const remainder = responseText.startsWith(refusalText) ? responseText.slice(refusalText.length) : responseText;
+    output.push({ id: `msg_${id.slice(5)}_message`, type: "message", status: "completed", role: "assistant", content: [{ type: "refusal", refusal: refusalText }, ...(remainder ? [{ type: "output_text", text: remainder, annotations: [] }] : [])] });
+  }
   for (const call of message.tool_calls ?? []) output.push({ id: call.id, type: "function_call", status: "completed", call_id: call.id, name: call.function?.name ?? "", arguments: call.function?.arguments ?? "{}" });
   const usage = completion.usage;
   const input = Number(usage?.prompt_tokens ?? usage?.input_tokens ?? 0);
   const outputTokens = Number(usage?.completion_tokens ?? usage?.output_tokens ?? 0);
-  const response: AnyRecord = { id, object: "response", created_at: completion.created ?? Math.floor(Date.now() / 1000), status: choice.finish_reason === "length" ? "incomplete" : "completed", error: null, incomplete_details: choice.finish_reason === "length" ? { reason: "max_output_tokens" } : null, instructions: null, model: completion.model, output, parallel_tool_calls: true, tool_choice: "auto", tools: [], usage: usage ? { input_tokens: input, input_tokens_details: { cached_tokens: usage.prompt_tokens_details?.cached_tokens ?? 0, cache_write_tokens: usage.prompt_tokens_details?.cache_write_tokens ?? usage.cache_creation_input_tokens ?? 0 }, output_tokens: outputTokens, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: Number(usage.total_tokens ?? input + outputTokens) } : null };
+  const incompleteReason = choice.finish_reason === "length" ? "max_output_tokens" : choice.finish_reason === "content_filter" ? "content_filter" : undefined;
+  const response: AnyRecord = { id, object: "response", created_at: completion.created ?? Math.floor(Date.now() / 1000), status: incompleteReason ? "incomplete" : "completed", error: null, incomplete_details: incompleteReason ? { reason: incompleteReason } : null, instructions: null, model: completion.model, output, parallel_tool_calls: true, tool_choice: "auto", tools: [], usage: usage ? { input_tokens: input, input_tokens_details: { cached_tokens: usage.prompt_tokens_details?.cached_tokens ?? 0, cache_write_tokens: usage.prompt_tokens_details?.cache_write_tokens ?? usage.cache_creation_input_tokens ?? 0 }, output_tokens: outputTokens, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: Number(usage.total_tokens ?? input + outputTokens) } : null };
   return response;
 }
 
@@ -577,6 +623,7 @@ export function responseFromChat(to: Protocol, completion: AnyRecord): AnyRecord
 }
 
 export function convertResponse(from: Protocol, to: Protocol, response: AnyRecord): AnyRecord {
+  if (from === to) return response;
   const canonical = from === "chat_completions" ? response : from === "anthropic" ? anthropicResponseToChat(response) : responseToChatCompletion(response);
   return responseFromChat(to, canonical);
 }
@@ -676,11 +723,14 @@ export function rewriteResponsesStreamModel(response: Response, model: string, o
 }
 
 function responseToChatCompletion(response: AnyRecord) {
+  if (response.status === "failed" || response.error) {
+    const reason = response.error?.message ?? response.error ?? "Responses API returned a failed response";
+    throw new Error(typeof reason === "string" ? reason : JSON.stringify(reason));
+  }
   const message: AnyRecord = { role: "assistant", content: "" };
   const tools: any[] = [];
   const reasoning: string[] = [];
   let audio: AnyRecord | undefined;
-  let refusal = "";
   for (const item of response.output ?? []) {
     if (item.type === "message") {
       const parts = item.content ?? [];
@@ -691,13 +741,16 @@ function responseToChatCompletion(response: AnyRecord) {
       if (!audioPart && parts.some((part: any) => part.type === "output_audio")) throw new Error("Responses audio output item is malformed");
       const refusalText = parts.filter((part: any) => part.type === "refusal").map((part: any) => part.refusal ?? "").join("");
       if (image) {
+        const imageUrl = typeof image.image_url === "string" ? image.image_url : image.image_url?.url;
+        if (!imageUrl) throw new Error("Responses image file_id cannot be represented as a Chat Completion image URL");
+        const detail = image.detail ?? (typeof image.image_url === "object" ? image.image_url?.detail : undefined);
         const existing = typeof message.content === "string" && message.content
           ? [{ type: "text", text: message.content }]
           : Array.isArray(message.content) ? message.content : [];
         message.content = [
           ...existing,
           ...(text ? [{ type: "text", text }] : []),
-          { type: "image_url", image_url: { url: image.image_url, ...(image.detail ? { detail: image.detail } : {}) } },
+          { type: "image_url", image_url: { url: imageUrl, ...(detail ? { detail } : {}) } },
         ];
       } else {
         message.content += text;
@@ -707,17 +760,22 @@ function responseToChatCompletion(response: AnyRecord) {
         if (typeof message.content === "string" && !text) message.content += refusalText;
       }
     }
-    else if (item.type === "reasoning") reasoning.push((item.summary ?? []).map((part: any) => part.text ?? "").join(""));
+    else if (item.type === "reasoning") {
+      const summary = (item.summary ?? []).map((part: any) => part.text ?? "").join("");
+      const content = (item.content ?? []).map((part: any) => part.text ?? "").join("");
+      reasoning.push(summary || content);
+    }
     else if (item.type === "function_call") tools.push({ id: item.call_id ?? item.id, type: "function", function: { name: item.name, arguments: item.arguments ?? "{}" } });
-    else if (["computer_call", "web_search_call", "code_interpreter_call"].includes(item.type))
-      throw new Error(`Responses output item type "${item.type}" cannot be represented as a Chat Completion`);
+    else if (item.type) throw new Error(`Responses output item type "${item.type}" cannot be represented as a Chat Completion`);
   }
   if (!message.content) message.content = null;
   if (reasoning.length) message.reasoning_content = reasoning.join("");
   if (audio) message.audio = audio;
   if (tools.length) message.tool_calls = tools;
   const usage = response.usage;
-  return { id: response.id, object: "chat.completion", created: response.created_at, model: response.model, choices: [{ index: 0, message, finish_reason: response.status === "incomplete" ? "length" : tools.length ? "tool_calls" : "stop" }], ...(usage ? { usage: { prompt_tokens: usage.input_tokens ?? 0, completion_tokens: usage.output_tokens ?? 0, total_tokens: usage.total_tokens ?? (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0), prompt_tokens_details: usage.input_tokens_details } } : {}) };
+  const incompleteReason = response.incomplete_details?.reason;
+  const finishReason = incompleteReason === "content_filter" ? "content_filter" : response.status === "incomplete" ? "length" : tools.length ? "tool_calls" : "stop";
+  return { id: response.id, object: "chat.completion", created: response.created_at, model: response.model, choices: [{ index: 0, message, finish_reason: finishReason }], ...(usage ? { usage: { prompt_tokens: usage.input_tokens ?? 0, completion_tokens: usage.output_tokens ?? 0, total_tokens: usage.total_tokens ?? (usage.input_tokens ?? 0) + (usage.output_tokens ?? 0), prompt_tokens_details: usage.input_tokens_details } } : {}) };
 }
 
 /** Translate OpenAI-style SSE chunks to the Responses event stream. */
@@ -741,6 +799,9 @@ export function chatSseToResponses(response: Response, model: string, onCancel?:
   let audioPart: AnyRecord | undefined;
   let audioData = "";
   let audioTranscript = "";
+  let refusalMessage: AnyRecord | undefined;
+  let refusalMessageIndex = -1;
+  let refusalText = "";
   const calls = new Map<number, { index: number; item: AnyRecord }>();
   const output: any[] = [];
   const emit = (type: string, payload: AnyRecord = {}) => encoder.encode(`event: ${type}\ndata: ${JSON.stringify({ type, sequence_number: sequence++, ...payload })}\n\n`);
@@ -767,6 +828,17 @@ export function chatSseToResponses(response: Response, model: string, onCancel?:
         audioMessage.content.push(audioPart);
         controller.enqueue(emit("response.content_part.added", { item_id: audioMessage.id, output_index: audioMessageIndex, content_index: 0, part: audioPart }));
         return audioPart;
+      };
+      const addRefusalMessage = () => {
+        if (refusalMessage) return refusalMessage;
+        refusalMessage = { id: `msg_${id.slice(5)}_refusal`, type: "message", status: "in_progress", role: "assistant", content: [] };
+        refusalMessageIndex = output.length;
+        output.push(refusalMessage);
+        const part = { type: "refusal", refusal: "" };
+        refusalMessage.content.push(part);
+        controller.enqueue(emit("response.output_item.added", { output_index: refusalMessageIndex, item: refusalMessage }));
+        controller.enqueue(emit("response.content_part.added", { item_id: refusalMessage.id, output_index: refusalMessageIndex, content_index: 0, part }));
+        return refusalMessage;
       };
       const process = (raw: string) => {
         if (!raw || raw === "[DONE]") return;
@@ -831,10 +903,10 @@ export function chatSseToResponses(response: Response, model: string, onCancel?:
           if (args) controller.enqueue(emit("response.function_call_arguments.delta", { item_id: call.item.id, output_index: call.index, delta: args }));
         }
         if (typeof delta.refusal === "string" && delta.refusal) {
-          const target = addMessage();
-          target.content = [{ type: "refusal", refusal: "" }];
-          content += delta.refusal;
-          controller.enqueue(emit("response.refusal.delta", { item_id: target.id, output_index: messageIndex, content_index: 0, delta: delta.refusal }));
+          const target = addRefusalMessage();
+          refusalText += delta.refusal;
+          target.content = [{ type: "refusal", refusal: refusalText }];
+          controller.enqueue(emit("response.refusal.delta", { item_id: target.id, output_index: refusalMessageIndex, content_index: 0, delta: delta.refusal }));
         }
         if (chunk.choices?.[0]?.finish_reason != null) finishReason = chunk.choices[0].finish_reason;
       };
@@ -861,9 +933,17 @@ export function chatSseToResponses(response: Response, model: string, onCancel?:
             controller.enqueue(emit("response.content_part.done", { item_id: audioMessage.id, output_index: audioMessageIndex, content_index: 0, part: audioPart }));
             controller.enqueue(emit("response.output_item.done", { output_index: audioMessageIndex, item: audioMessage }));
           }
+          if (refusalMessage) {
+            const part = { type: "refusal", refusal: refusalText };
+            refusalMessage.content = [part]; refusalMessage.status = "completed";
+            controller.enqueue(emit("response.refusal.done", { item_id: refusalMessage.id, output_index: refusalMessageIndex, content_index: 0, refusal: refusalText }));
+            controller.enqueue(emit("response.content_part.done", { item_id: refusalMessage.id, output_index: refusalMessageIndex, content_index: 0, part }));
+            controller.enqueue(emit("response.output_item.done", { output_index: refusalMessageIndex, item: refusalMessage }));
+          }
           if (reasoningRecord) { const part = { type: "summary_text", text: reasoning }; reasoningRecord.item.summary = [part]; reasoningRecord.item.status = "completed"; controller.enqueue(emit("response.reasoning_summary_text.done", { item_id: reasoningRecord.item.id, output_index: reasoningRecord.index, summary_index: 0, text: reasoning })); controller.enqueue(emit("response.reasoning_summary_part.done", { item_id: reasoningRecord.item.id, output_index: reasoningRecord.index, summary_index: 0, part })); controller.enqueue(emit("response.output_item.done", { output_index: reasoningRecord.index, item: reasoningRecord.item })); }
-          responseObject.status = finishReason === "length" ? "incomplete" : "completed";
-          if (finishReason === "length") responseObject.incomplete_details = { reason: "max_output_tokens" };
+          const incompleteReason = finishReason === "length" ? "max_output_tokens" : finishReason === "content_filter" ? "content_filter" : undefined;
+          responseObject.status = incompleteReason ? "incomplete" : "completed";
+          if (incompleteReason) responseObject.incomplete_details = { reason: incompleteReason };
           const prompt = usage?.prompt_tokens ?? usage?.input_tokens ?? 0; const completion = usage?.completion_tokens ?? usage?.output_tokens ?? 0;
           responseObject.usage = usage ? { input_tokens: prompt, input_tokens_details: usage.prompt_tokens_details ?? { cached_tokens: 0 }, output_tokens: completion, output_tokens_details: { reasoning_tokens: 0 }, total_tokens: usage.total_tokens ?? prompt + completion } : null;
           controller.enqueue(emit(responseObject.status === "incomplete" ? "response.incomplete" : "response.completed", { response: responseObject }));
@@ -915,9 +995,10 @@ export function chatSseToAnthropic(response: Response, model: string, onCancel?:
         const choice = chunk.choices?.[0]; const delta = choice?.delta ?? {};
         const thought = delta.reasoning_content ?? delta.reasoning;
         if (typeof thought === "string" && thought) throw new Error("Chat Completions reasoning deltas cannot become Anthropic thinking without a provider-issued signature");
-        if (typeof delta.content === "string" && delta.content) {
+        const textDelta = [delta.content, delta.refusal].filter((value: any) => typeof value === "string" && value).join("");
+        if (textDelta) {
           if (textIndex < 0) { textIndex = nextIndex++; startBlock(textIndex, { type: "text", text: "" }); }
-          write(controller, "content_block_delta", { type: "content_block_delta", index: textIndex, delta: { type: "text_delta", text: delta.content } });
+          write(controller, "content_block_delta", { type: "content_block_delta", index: textIndex, delta: { type: "text_delta", text: textDelta } });
         }
         for (const tool of delta.tool_calls ?? []) {
           const sourceIndex = Number(tool.index ?? 0); let current = toolByIndex.get(sourceIndex);
@@ -927,7 +1008,7 @@ export function chatSseToAnthropic(response: Response, model: string, onCancel?:
           const partial = tool.function?.arguments ?? "";
           if (partial) write(controller, "content_block_delta", { type: "content_block_delta", index: current.blockIndex, delta: { type: "input_json_delta", partial_json: partial } });
         }
-        if (choice?.finish_reason) stopReason = choice.finish_reason === "length" ? "max_tokens" : choice.finish_reason === "tool_calls" || choice.finish_reason === "function_call" ? "tool_use" : "end_turn";
+        if (choice?.finish_reason) stopReason = choice.finish_reason === "length" ? "max_tokens" : choice.finish_reason === "tool_calls" || choice.finish_reason === "function_call" ? "tool_use" : choice.finish_reason === "content_filter" ? "refusal" : "end_turn";
       };
       try {
         while (true) {
@@ -985,14 +1066,13 @@ export function anthropicSseToChat(response: Response, model: string, onCancel?:
   let promptTokens = 0;
   let finishReason = "stop";
   let ended = false;
-  let usageSent = false;
   return new Response(new ReadableStream({
     async start(controller) {
       const emit = (chunk: AnyRecord) => controller.enqueue(encoder.encode(`data: ${JSON.stringify({ id, object: "chat.completion.chunk", created, model, ...chunk })}\n\n`));
       const finish = () => {
         if (ended) return; ended = true;
         emit({ choices: [{ index: 0, delta: {}, finish_reason: finishReason }] });
-        if (!usageSent) emit({ choices: [], usage: { prompt_tokens: promptTokens, completion_tokens: outputTokens, total_tokens: promptTokens + outputTokens, prompt_tokens_details: { cached_tokens: cacheRead, cache_write_tokens: cacheWrite }, cache_creation_input_tokens: cacheWrite } });
+        emit({ choices: [], usage: { prompt_tokens: promptTokens, completion_tokens: outputTokens, total_tokens: promptTokens + outputTokens, prompt_tokens_details: { cached_tokens: cacheRead, cache_write_tokens: cacheWrite }, cache_creation_input_tokens: cacheWrite } });
         controller.enqueue(encoder.encode("data: [DONE]\n\n"));
       };
       const process = (eventBlock: string) => {
@@ -1024,8 +1104,8 @@ export function anthropicSseToChat(response: Response, model: string, onCancel?:
         if (event === "message_delta" || payload.type === "message_delta") {
           outputTokens = Number(payload.usage?.output_tokens ?? outputTokens);
           const stop = payload.delta?.stop_reason;
-          finishReason = stop === "max_tokens" ? "length" : stop === "tool_use" ? "tool_calls" : "stop";
-          emit({ choices: [], usage: { prompt_tokens: promptTokens, completion_tokens: outputTokens, total_tokens: promptTokens + outputTokens, prompt_tokens_details: { cached_tokens: cacheRead, cache_write_tokens: cacheWrite }, cache_creation_input_tokens: cacheWrite } }); usageSent = true; return;
+          finishReason = stop === "max_tokens" ? "length" : stop === "tool_use" ? "tool_calls" : stop === "refusal" ? "content_filter" : "stop";
+          return;
         }
         if (event === "error" || payload.type === "error") {
           emit({ error: { message: payload.error?.message ?? "Anthropic stream failed", type: payload.error?.type ?? "api_error" } }); finish();
@@ -1061,22 +1141,19 @@ export function responsesSseToChat(response: Response, model: string, onCancel?:
         const parsed = dataOfSseEvent(block); if (!parsed.data) return;
         let event: AnyRecord; try { event = JSON.parse(parsed.data); } catch { return; }
         const type = event.type ?? parsed.event;
-        if (type === "response.output_item.added" && event.item?.type === "reasoning")
-          throw new Error("Responses reasoning cannot be converted to Chat Completions without losing signed reasoning semantics");
-        const itemContainsAudio = event.item?.type === "message" && event.item?.content?.some((part: any) => part.type === "output_audio");
-        if (type === "response.output_item.added" && event.item?.type !== "message" && event.item?.type !== "function_call")
+        if (type === "response.output_item.added" && !["message", "function_call", "reasoning"].includes(event.item?.type))
           throw new Error(`Responses output item type "${event.item?.type}" cannot be represented as a Chat Completion`);
         if (type === "response.created") { id = (event.response?.id ?? id).replace(/^resp_/, "chatcmpl-"); created = event.response?.created_at ?? created; emit({ choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }] }); }
         else if (type === "response.output_item.added" && event.item?.type === "function_call") { sawToolCall = true; const index = nextTool++; calls.set(event.output_index, index); emit({ choices: [{ index: 0, delta: { tool_calls: [{ index, id: event.item.call_id ?? event.item.id, type: "function", function: { name: event.item.name ?? "", arguments: "" } }] }, finish_reason: null }] }); }
         else if (type === "response.output_text.delta") emit({ choices: [{ index: 0, delta: { content: event.delta ?? "" }, finish_reason: null }] });
         else if (type === "response.output_audio.delta") emit({ choices: [{ index: 0, delta: { audio: event.delta ?? "" }, finish_reason: null }] });
         else if (type === "response.output_audio_transcript.delta") emit({ choices: [{ index: 0, delta: { audio_transcript: event.delta ?? "" }, finish_reason: null }] });
-        else if (type === "response.reasoning_summary_text.delta") throw new Error("Responses reasoning cannot be converted to Chat Completions without losing signed reasoning semantics");
+        else if (type === "response.reasoning_summary_text.delta" || type === "response.reasoning_text.delta") emit({ choices: [{ index: 0, delta: { reasoning_content: event.delta ?? "" }, finish_reason: null }] });
         else if (type === "response.refusal.delta") emit({ choices: [{ index: 0, delta: { refusal: event.delta ?? "" }, finish_reason: null }] });
         else if (type === "response.function_call_arguments.delta") emit({ choices: [{ index: 0, delta: { tool_calls: [{ index: calls.get(event.output_index) ?? 0, function: { arguments: event.delta ?? "" } }] }, finish_reason: null }] });
         else if (type.endsWith(".delta") && /image|video|code_interpreter|computer_call|web_search/.test(type))
           throw new Error(`Responses stream event "${type}" cannot be represented as a Chat Completion`);
-        else if (type === "response.completed" || type === "response.incomplete") { sawTerminal = true; incomplete = type === "response.incomplete" || event.response?.status === "incomplete"; const usage = event.response?.usage; emit({ choices: [{ index: 0, delta: {}, finish_reason: incomplete ? "length" : sawToolCall ? "tool_calls" : finishReason }], ...(usage ? { usage: { prompt_tokens: usage.input_tokens ?? 0, completion_tokens: usage.output_tokens ?? 0, total_tokens: usage.total_tokens ?? 0, prompt_tokens_details: usage.input_tokens_details } } : {}) }); controller.enqueue(encoder.encode("data: [DONE]\n\n")); ended = true; }
+        else if (type === "response.completed" || type === "response.incomplete") { sawTerminal = true; incomplete = type === "response.incomplete" || event.response?.status === "incomplete"; const incompleteReason = event.response?.incomplete_details?.reason; const outputHasTools = Array.isArray(event.response?.output) && event.response.output.some((item: any) => item?.type === "function_call"); const usage = event.response?.usage; const terminalFinish = incompleteReason === "content_filter" ? "content_filter" : incomplete ? "length" : sawToolCall || outputHasTools ? "tool_calls" : finishReason; emit({ choices: [{ index: 0, delta: {}, finish_reason: terminalFinish }], ...(usage ? { usage: { prompt_tokens: usage.input_tokens ?? 0, completion_tokens: usage.output_tokens ?? 0, total_tokens: usage.total_tokens ?? 0, prompt_tokens_details: usage.input_tokens_details } } : {}) }); controller.enqueue(encoder.encode("data: [DONE]\n\n")); ended = true; }
         else if (type === "response.failed" || type === "error") { sawTerminal = true; emit({ error: event.error ?? event.response?.error ?? { message: "Responses stream failed" } }); controller.enqueue(encoder.encode("data: [DONE]\n\n")); ended = true; }
       };
       try { while (!ended) { const { done, value } = await reader.read(); buffer += new TextDecoder().decode(value ?? new Uint8Array(), { stream: !done }); const blocks = buffer.split(/\r\n\r\n|\n\n|\r\r/); buffer = blocks.pop() ?? ""; blocks.forEach(process); if (done) { if (buffer.trim()) process(buffer); break; } } if (!sawTerminal) { emit({ choices: [{ index: 0, delta: {}, finish_reason: finishReason }] }); controller.enqueue(encoder.encode("data: [DONE]\n\n")); } }

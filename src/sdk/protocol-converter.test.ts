@@ -177,7 +177,9 @@ describe("protocol conversion SDK", () => {
     expect(() => convertRequest("chat_completions", "anthropic", { model: "m", messages: [], n: 2 })).toThrow("n");
     expect(() => convertRequest("chat_completions", "anthropic", { model: "m", messages: [], tool_choice: "none" })).toThrow("tool_choice=none");
     const directTool = convertRequest("chat_completions", "anthropic", { model: "m", messages: [], tool_choice: { type: "function", name: "search" } });
-    expect(directTool.tool_choice).toEqual({ type: "tool", name: "search", disable_parallel_tool_use: false });
+    expect(directTool.tool_choice).toEqual({ type: "tool", name: "search" });
+    const forced = convertRequest("chat_completions", "anthropic", { model: "m", messages: [], tool_choice: { type: "function", name: "search" }, parallel_tool_calls: false });
+    expect(forced.tool_choice).toEqual({ type: "tool", name: "search", disable_parallel_tool_use: true });
     expect(() => requestToChat("responses", { model: "m", input: "hi", tools: [{ type: "web_search_preview" }] })).toThrow("tool type");
     expect(() => convertResponse("chat_completions", "responses", { choices: [{ message: {} }, { message: {} }] })).toThrow("n > 1");
   });
@@ -269,5 +271,164 @@ describe("protocol conversion SDK", () => {
 
     const msgDelta = anthropicBlocks.find((b) => b.type === "message_delta");
     expect(msgDelta.delta.stop_reason).toBe("tool_use");
+  });
+
+  test("keeps same-protocol requests and responses untouched", () => {
+    const request = { model: "m", input: [{ role: "user", content: "hi" }], reasoning: { effort: "high" } };
+    expect(convertRequest("responses", "responses", request)).toBe(request);
+    const response = { id: "resp_1", object: "response", output: [] };
+    expect(convertResponse("responses", "responses", response)).toBe(response);
+  });
+
+  test("round-trips reasoning control without conflicting fields", () => {
+    const chat = convertRequest("responses", "chat_completions", {
+      model: "m",
+      input: "hi",
+      reasoning: { effort: "high" },
+    });
+    expect(chat.reasoning_effort).toBe("high");
+    expect(chat.reasoning).toBeUndefined();
+    const back = convertRequest("chat_completions", "responses", chat);
+    expect(back.reasoning).toEqual({ effort: "high" });
+    const withSummary = requestToChat("responses", { model: "m", input: "hi", reasoning: { effort: "low", summary: "auto" } });
+    expect(withSummary.reasoning).toEqual({ effort: "low", summary: "auto" });
+  });
+
+  test("preserves image detail when converting Responses input", () => {
+    const chat = requestToChat("responses", {
+      model: "m",
+      input: [{ role: "user", content: [{ type: "input_image", image_url: "https://example.test/a.png", detail: "low" }] }],
+    });
+    expect(chat.messages[0].content).toEqual([
+      { type: "image_url", image_url: { url: "https://example.test/a.png", detail: "low" } },
+    ]);
+  });
+
+  test("does not treat redacted thinking as a refusal", () => {
+    const chat = anthropicResponseToChat({
+      id: "msg_1", model: "m", stop_reason: "end_turn",
+      content: [{ type: "redacted_thinking", data: "opaque" }],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    });
+    expect((chat.choices[0].message as any).refusal).toBeUndefined();
+  });
+
+  test("maps filters to an Anthropic refusal stop reason", () => {
+    const anthropic = chatCompletionToAnthropic({
+      id: "chatcmpl_1", model: "m",
+      choices: [{ message: { role: "assistant", content: "blocked" }, finish_reason: "content_filter" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    });
+    expect(anthropic.stop_reason).toBe("refusal");
+  });
+
+  test("extracts text from Chat content-part arrays when converting to Responses", () => {
+    const response = chatCompletionToResponse({
+      id: "chatcmpl_1", model: "m",
+      choices: [{ message: { role: "assistant", content: [{ type: "text", text: "hello" }] }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 1, completion_tokens: 1 },
+    });
+    expect(response.output[0].content).toEqual([{ type: "output_text", text: "hello", annotations: [] }]);
+  });
+
+  test("filters Chat metadata to the Anthropic user_id field", () => {
+    const anthropic = requestFromChat("anthropic", {
+      model: "m", messages: [], max_tokens: 5,
+      metadata: { user_id: "user-1", trace: "drop-me" },
+    });
+    expect(anthropic.metadata).toEqual({ user_id: "user-1" });
+  });
+
+  test("rejects Chat seed instead of silently dropping it", () => {
+    expect(() => convertRequest("chat_completions", "responses", { model: "m", messages: [], seed: 7 })).toThrow("seed");
+    expect(() => convertRequest("chat_completions", "anthropic", { model: "m", messages: [], seed: 7 })).toThrow("seed");
+  });
+
+  test("turns streamed refusal deltas into Responses refusal events", async () => {
+    const stream = await convertStream("chat_completions", "responses", new Response([
+      'data: {"choices":[{"delta":{"role":"assistant","refusal":"No"}}]}\n\n',
+      'data: {"choices":[{"delta":{"refusal":"pe"}}]}\n\n',
+      'data: {"choices":[{"delta":{},"finish_reason":"content_filter"}]}\n\n',
+      "data: [DONE]\n\n",
+    ].join("")), "model").text();
+    expect(stream).toContain("response.refusal.delta");
+    expect(stream).toContain("response.refusal.done");
+    expect(stream).toContain('"refusal":"Nope"');
+  });
+
+  test("surfaces failed Responses payloads instead of an empty completion", () => {
+    expect(() => convertResponse("responses", "chat_completions", {
+      id: "resp_1", status: "failed", error: { message: "model overloaded" }, output: [],
+    })).toThrow("model overloaded");
+  });
+
+  test("serializes Chat tool arguments and flattens tool output for Responses", () => {
+    const converted = requestFromChat("responses", {
+      model: "m",
+      messages: [
+        { role: "user", content: "weather in Paris?" },
+        { role: "assistant", content: null, tool_calls: [{ id: "call_1", type: "function", function: { name: "get_weather", arguments: { city: "Paris" } } }] },
+        { role: "tool", tool_call_id: "call_1", content: [{ type: "text", text: "sunny" }] },
+      ],
+    });
+    expect(converted.input[1]).toMatchObject({ type: "function_call", call_id: "call_1", arguments: '{"city":"Paris"}' });
+    expect(converted.input[2]).toEqual({ type: "function_call_output", call_id: "call_1", output: "sunny" });
+  });
+
+  test("converts Responses reasoning events to Chat reasoning_content instead of failing", async () => {
+    const stream = await responsesSseToChat(new Response([
+      'event: response.created\ndata: {"type":"response.created","response":{"id":"resp_1","created_at":1}}\n\n',
+      'event: response.output_item.added\ndata: {"type":"response.output_item.added","output_index":0,"item":{"type":"reasoning","id":"rs_1","summary":[]}}\n\n',
+      'event: response.reasoning_summary_text.delta\ndata: {"type":"response.reasoning_summary_text.delta","output_index":0,"delta":"thinking"}\n\n',
+      'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","output_index":1,"delta":"hello"}\n\n',
+      'event: response.completed\ndata: {"type":"response.completed","response":{"id":"resp_1","status":"completed","output":[]}}\n\n',
+    ].join("")), "model").text();
+    expect(stream).toContain('"reasoning_content":"thinking"');
+    expect(stream).toContain('"content":"hello"');
+    expect(stream).toContain('"finish_reason":"stop"');
+  });
+
+  test("maps Anthropic refusal stop reasons to content_filter", () => {
+    const chat = anthropicResponseToChat({
+      id: "msg_1", model: "m", stop_reason: "refusal",
+      content: [{ type: "text", text: "blocked" }], usage: { input_tokens: 1, output_tokens: 1 },
+    });
+    expect(chat.choices[0].finish_reason).toBe("content_filter");
+    const response = chatCompletionToResponse({ id: "chatcmpl_1", model: "m", choices: [{ finish_reason: "content_filter", message: { role: "assistant", content: "blocked" } }] });
+    expect(response.status).toBe("incomplete");
+    expect(response.incomplete_details.reason).toBe("content_filter");
+  });
+
+  test("orders Anthropic tool results before trailing user text", () => {
+    const chat = requestToChat("anthropic", {
+      model: "m", max_tokens: 5,
+      messages: [
+        { role: "assistant", content: [{ type: "tool_use", id: "t1", name: "find", input: {} }] },
+        { role: "user", content: [{ type: "tool_result", tool_use_id: "t1", content: "done" }, { type: "text", text: "thanks" }] },
+      ],
+    });
+    expect(chat.messages.map((message: any) => message.role)).toEqual(["assistant", "tool", "user"]);
+    expect(chat.messages[1]).toMatchObject({ role: "tool", tool_call_id: "t1", content: "done" });
+    expect(chat.messages[2]).toEqual({ role: "user", content: [{ type: "text", text: "thanks" }] });
+  });
+
+  test("maps Responses content_filter completions to content_filter finish reasons", () => {
+    const chat = convertResponse("responses", "chat_completions", {
+      id: "resp_1", status: "incomplete", incomplete_details: { reason: "content_filter" },
+      output: [{ type: "message", role: "assistant", content: [{ type: "refusal", refusal: "blocked" }] }],
+    } as any);
+    expect(chat.choices[0].finish_reason).toBe("content_filter");
+    expect(chat.choices[0].message.refusal).toBe("blocked");
+  });
+
+  test("maps an optimized tool_choice name without leaking Responses options", () => {
+    const converted = requestFromChat("responses", {
+      model: "m", messages: [],
+      tool_choice: { type: "function", name: "search" },
+    });
+    expect(converted.tool_choice).toEqual({ type: "function", name: "search" });
+    const chat = requestToChat("responses", { model: "m", input: "hi", effort: "high" });
+    expect(chat.reasoning_effort).toBe("high");
+    expect(chat.effort).toBeUndefined();
   });
 });
