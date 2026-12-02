@@ -1,6 +1,6 @@
 {
   "name": "saturn",
-  "version": "0.2.7-beta",
+  "version": "0.2.8-beta",
   "private": true,
   "type": "module",
   "scripts": {
