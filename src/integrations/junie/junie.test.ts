@@ -62,6 +62,15 @@ describe("junie constants and payload", () => {
     expect(payload.attachments).toBeUndefined();
   });
 
+  test("streaming requests always ask for usage reporting", () => {
+    const payload = juniePayload(
+      { messages: [{ role: "user", content: "ping" }], stream: true },
+      "gpt-6-luna",
+    );
+    expect(payload.stream).toBe(true);
+    expect(payload.stream_options).toEqual({ include_usage: true });
+  });
+
   test("base url strips trailing slashes and defaults to the Ingrazzio endpoint", () => {
     expect(junieBaseUrl()).toBe("https://ingrazzio-cloud-prod.labs.jb.gg");
     expect(junieBaseUrl("https://example.test/v1/")).toBe("https://example.test/v1");

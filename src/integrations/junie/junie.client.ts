@@ -82,7 +82,13 @@ const JUNIE_CHAT_FIELDS = new Set([
   "max_tokens",
   "max_completion_tokens",
   "max_output_tokens",
+  "stream_options",
 ]);
+
+/** The gateway rejects streaming requests that do not ask for usage. */
+function junieStreamOptions(value: unknown): Record<string, any> {
+  return { ...(value && typeof value === "object" ? value : {}), include_usage: true };
+}
 
 /** Build the upstream payload for the model's wire protocol. */
 export function juniePayload(
@@ -99,9 +105,13 @@ export function juniePayload(
   if (vendor === "openai") {
     // The free tier rejects `max_tokens`; it uses `max_completion_tokens`.
     const { max_tokens, ...openaiRest } = withModel;
-    return typeof max_tokens === "number"
-      ? { ...openaiRest, max_completion_tokens: max_tokens }
-      : openaiRest;
+    const payload: Record<string, any> =
+      typeof max_tokens === "number"
+        ? { ...openaiRest, max_completion_tokens: max_tokens }
+        : openaiRest;
+    // The gateway only streams when usage reporting is requested.
+    if (payload.stream === true) payload.stream_options = junieStreamOptions(payload.stream_options);
+    return payload;
   }
   const target: Protocol = vendor === "anthropic" ? "anthropic" : "responses";
   return convertRequest("chat_completions", target, withModel);
