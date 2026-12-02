@@ -19,6 +19,7 @@ const protocolIcons: Partial<Record<ProviderProtocol, string>> = {
   "claude-agent": "/api/media/avatars/presets/anthropic.png",
   deepai: "/api/media/avatars/presets/deepai.svg",
   "gemini-web": "/api/media/avatars/presets/gemini-web.svg",
+  junie: "/api/media/avatars/presets/junie.svg",
 };
 
 export interface ParsedAvatar {

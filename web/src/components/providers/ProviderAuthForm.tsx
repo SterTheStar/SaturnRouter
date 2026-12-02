@@ -398,6 +398,8 @@ export function ProviderAuthForm({
                   ? "Session JSON or access token (optional)"
                   : template.protocol === "freebuff" || template.protocol === "qwen"
                     ? "Auth code / Token (optional)"
+                  : template.protocol === "junie"
+                    ? "Junie refresh token (optional)"
                     : "API key (optional)"}
             </Label>
             <Input
@@ -433,6 +435,8 @@ export function ProviderAuthForm({
                       ? "Optional: leave blank to use terminal login, or enter API key"
                     : template.protocol === "freebuff" || template.protocol === "qwen"
                       ? "Paste token / auth code"
+                    : template.protocol === "junie"
+                      ? "Paste the Junie/JBA refresh token, or a JWT id_token"
                       : "sk-..."
               }
               className="h-9 text-xs"

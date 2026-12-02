@@ -75,6 +75,7 @@ SaturnRouter/
 │   │   ├── freebuff/        # Freebuff provider integration
 │   │   ├── openfree/        # OpenCode CLI runner & Zen free models bridge
 │   │   ├── perch/           # Perch AI turn ticket resolver and token rotation
+│   │   ├── junie/           # JetBrains Junie / Grazie: JBA token refresh and free-tier proxy
 │   │   └── qwen/            # Qwen provider integration
 │   ├── plugins/             # Advanced proxy interceptors
 │   │   ├── caveman/         # Concise token-saving prompt injection

@@ -1,0 +1,13 @@
+{
+  "id": "junie",
+  "name": "JetBrains Junie",
+  "protocol": "junie",
+  "description": "JetBrains account models: the free Junie Lite tier plus licensed OpenAI, Anthropic and xAI models.",
+  "website": "https://junie.jetbrains.com",
+  "docsUrl": "https://junie.jetbrains.com/docs",
+  "placeholder": "https://ingrazzio-cloud-prod.labs.jb.gg",
+  "logo": "/api/media/avatars/presets/junie.svg",
+  "preset": true,
+  "category": "official",
+  "integrationType": "cli-session"
+}

@@ -15,7 +15,8 @@ export type ProviderProtocol =
   | "openfree"
   | "claude-agent"
   | "deepai"
-  | "gemini-web";
+  | "gemini-web"
+  | "junie";
 
 export type ProviderCategory = "official" | "hosted" | "local" | "aggregator";
 
@@ -53,6 +54,7 @@ const PRIORITY_ORDER: string[] = [
   "anthropic",
   "antigravity",
   "gemini-web",
+  "junie",
   "codex",
   "chatgpt",
   "deepai",

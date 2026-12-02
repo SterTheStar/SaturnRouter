@@ -51,6 +51,7 @@ On first launch, complete the setup in the web panel. You can optionally set boo
 | `JWT_SECRET` | Generated during setup unless supplied | Signs panel sessions. |
 | `SATURN_ENCRYPTION_KEY` | Generated during setup unless supplied | Encrypts stored provider credentials. |
 | `OPENFREE_CLI_PATH` | Auto-detected | Optional override for the authenticated OpenCode CLI used by OpenFREE. Free models are loaded from the public OpenCode Zen catalog without an API token. |
+| `JUNIE_AGENT_VERSION` | `4231.3` | Optional override for the `Grazie-Agent` version sent by the JetBrains Junie integration. |
 | `LOG_LEVEL` | `info` | Set to `debug` for additional diagnostics. |
 | `NODE_ENV` | Development | Set to `production` to serve the built frontend from Bun. |
 
@@ -66,6 +67,17 @@ http://localhost:1455/antigravity/callback
 ```
 
 Make port `1455` reachable from the browser completing the OAuth sign-in.
+
+### JetBrains Junie
+
+The Junie integration exposes the free **Junie Lite** tier (`gpt-6-luna`) included with every JetBrains account, plus licensed OpenAI, Anthropic and xAI models from the same backend. Paid models require an active JetBrains AI license on the account; the free tier does not. Add the `JetBrains Junie` provider from the provider picker, leaving the base URL at its default (`https://ingrazzio-cloud-prod.labs.jb.gg`), then add a credential with either:
+
+- a JetBrains refresh token (recommended — Saturn exchanges and refreshes the `id_token` automatically), or
+- a valid JBA `id_token` JWT.
+
+The refresh token can be read from the local Junie CLI secure storage (`~/.junie/dpapi_credentials/*.dpapi` on Windows, protected by DPAPI for the current user). Saturn stores it encrypted and rotates it on each refresh.
+
+Models are discovered automatically from the vendor-scoped `/v1/models` listings; there is no local catalog to keep in sync. Requests are routed per model family: OpenAI models use `/v1/chat/completions`, Anthropic models use `/v1/messages`, and Grok models use `/v1/responses` (Saturn converts requests and streams between protocols automatically). The `X-LLM-Model` routing header and the free-tier header are managed per model; `Authorization` always uses a fresh JBA `id_token`. This is a reverse-engineered integration and is not officially supported by JetBrains.
 
 ## Development
 

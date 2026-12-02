@@ -12,7 +12,7 @@ export function defaultBillingTypeForProvider(protocol: string, name?: string, b
   const normName = (name || "").toLowerCase();
   const normUrl = (baseUrl || "").toLowerCase();
 
-  if (normProto === "openfree" || normProto === "gemini-web") return "free";
+  if (normProto === "openfree" || normProto === "gemini-web" || normProto === "junie") return "free";
   if (
     normProto === "antigravity" ||
     normProto === "codex" ||
@@ -282,6 +282,8 @@ export const providerService = {
           ? "DeepAI Code account"
         : protocol === "gemini-web"
           ? "Gemini Web session"
+        : protocol === "junie"
+          ? "Junie account"
                 : "Default API key",
       protocol === "codex"
         ? "codex"
@@ -305,6 +307,8 @@ export const providerService = {
                  ? "claude-agent"
                : protocol === "gemini-web"
                  ? "gemini-web"
+               : protocol === "junie"
+                 ? "junie"
                : "api_key",
       protocol === "antigravity" ? null : encryptedApiKey,
       input.account_id ?? null,
@@ -340,11 +344,11 @@ export const providerService = {
       }
       if (automatic && input.protocol !== undefined) {
         validateCredential(protocol, automatic.kind, secret, {
-          allowEmptySecret: protocol === "perch" || protocol === "deepai" || protocol === "gemini-web",
+          allowEmptySecret: protocol === "perch" || protocol === "deepai" || protocol === "gemini-web" || protocol === "junie",
         });
       } else {
         validateCredential(protocol, expectedKind, secret, {
-          allowEmptySecret: protocol === "perch" || protocol === "deepai",
+          allowEmptySecret: protocol === "perch" || protocol === "deepai" || protocol === "junie",
         });
       }
     }
@@ -362,7 +366,7 @@ export const providerService = {
       updates.push("api_key = ?");
       values.push(encryptedApiKey);
       db.query(
-        "UPDATE provider_credentials SET secret = ?, updated_at = datetime('now') WHERE provider_id = ? AND id = COALESCE((SELECT fixed_credential_id FROM providers WHERE id = ?), id) AND kind IN ('api_key', 'codex', 'chatgpt', 'freebuff', 'qwen', 'atomesus', 'perch', 'openfree', 'claude-agent')",
+        "UPDATE provider_credentials SET secret = ?, updated_at = datetime('now') WHERE provider_id = ? AND id = COALESCE((SELECT fixed_credential_id FROM providers WHERE id = ?), id) AND kind IN ('api_key', 'codex', 'chatgpt', 'freebuff', 'qwen', 'atomesus', 'perch', 'openfree', 'claude-agent', 'junie')",
       ).run(encryptedApiKey, id, id);
     }
     if (input.avatar !== undefined) {

@@ -22,6 +22,7 @@ import {
   parseGeminiWebCookies,
   serializeGeminiWebSecret,
 } from "../integrations/gemini-web";
+import { junieValidate } from "../integrations/junie";
 import { serializeProvider } from "./serializers";
 
 export const providersPlugin = (app: Elysia) =>
@@ -56,7 +57,7 @@ export const providersPlugin = (app: Elysia) =>
           validateCredential(protocol, kind, secret, {
             accountId: body.account_id,
             allowIncompleteOAuth: protocol === "deepai" || protocol !== "conol",
-            allowEmptySecret: protocol === "perch" || protocol === "gemini-web",
+            allowEmptySecret: protocol === "perch" || protocol === "gemini-web" || protocol === "junie",
           });
           const provider = {
             id: "validation",
@@ -78,6 +79,10 @@ export const providersPlugin = (app: Elysia) =>
             await perchValidate(credential, provider.base_url);
           } else if (protocol === "gemini-web") {
             await geminiWebValidate(credential, provider.base_url);
+          } else if (protocol === "junie") {
+            const info = await junieValidate(credential, provider.base_url);
+            if (!info.authenticated && info.licenseType === null)
+              throw new Error("Junie token could not be verified");
           } else if (protocol === "chatgpt") {
             const models = await chatgptModels(credential, { strict: true, baseUrl: provider.base_url });
             if (!models.length) throw new Error("ChatGPT returned no models");
@@ -114,7 +119,7 @@ export const providersPlugin = (app: Elysia) =>
       {
         body: t.Object({
           base_url: t.String({ minLength: 1 }),
-           protocol: t.Optional(t.Union([t.Literal("openai"), t.Literal("openai-responses"), t.Literal("anthropic"), t.Literal("codex"), t.Literal("chatgpt"), t.Literal("antigravity"), t.Literal("freebuff"), t.Literal("qwen"), t.Literal("atomesus"), t.Literal("conol"), t.Literal("perch"), t.Literal("openfree"), t.Literal("claude-agent"), t.Literal("deepai"), t.Literal("gemini-web")])),
+           protocol: t.Optional(t.Union([t.Literal("openai"), t.Literal("openai-responses"), t.Literal("anthropic"), t.Literal("codex"), t.Literal("chatgpt"), t.Literal("antigravity"), t.Literal("freebuff"), t.Literal("qwen"), t.Literal("atomesus"), t.Literal("conol"), t.Literal("perch"), t.Literal("openfree"), t.Literal("claude-agent"), t.Literal("deepai"), t.Literal("gemini-web"), t.Literal("junie")])),
           api_key: t.Optional(t.String()),
           auth_code: t.Optional(t.String()),
           secret: t.Optional(t.String()),
@@ -199,6 +204,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("claude-agent"),
               t.Literal("deepai"),
               t.Literal("gemini-web"),
+              t.Literal("junie"),
             ]),
           ),
           credential_mode: t.Optional(
@@ -266,6 +272,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("claude-agent"),
               t.Literal("deepai"),
               t.Literal("gemini-web"),
+              t.Literal("junie"),
             ]),
           ),
           credential_mode: t.Optional(
@@ -305,7 +312,7 @@ export const providersPlugin = (app: Elysia) =>
           !credential ||
           credential.provider_id !== id ||
             credential.kind === "chatgpt" ||
-            credential.kind !== "api_key" && credential.kind !== "freebuff" && credential.kind !== "qwen" && credential.kind !== "atomesus" && credential.kind !== "conol" && credential.kind !== "perch" && credential.kind !== "claude-agent" && credential.kind !== "gemini-web"
+            credential.kind !== "api_key" && credential.kind !== "freebuff" && credential.kind !== "qwen" && credential.kind !== "atomesus" && credential.kind !== "conol" && credential.kind !== "perch" && credential.kind !== "claude-agent" && credential.kind !== "gemini-web" && credential.kind !== "junie"
         ) {
           set.status = 404;
           return { error: "Credential secret not found" };
@@ -417,6 +424,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("openfree"),
               t.Literal("claude-agent"),
               t.Literal("gemini-web"),
+              t.Literal("junie"),
             ]),
           ),
           secret: t.Optional(t.String()),
@@ -464,6 +472,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("openfree"),
               t.Literal("claude-agent"),
               t.Literal("gemini-web"),
+              t.Literal("junie"),
             ]),
           ),
           secret: t.Optional(t.Union([t.String(), t.Null()])),

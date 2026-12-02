@@ -39,6 +39,7 @@ export function resolveIntegrationType(template: ProviderTemplate): IntegrationT
     template.protocol === "perch" ||
     template.id === "perch" ||
     template.protocol === "claude-agent" ||
+    template.protocol === "junie" ||
     template.id === "claude-agent"
   ) {
     return "cli-session";

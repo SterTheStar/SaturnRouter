@@ -17,6 +17,7 @@ const protocolKinds: Record<ProviderProtocol, CredentialKind> = {
   "claude-agent": "claude-agent",
   deepai: "api_key",
   "gemini-web": "gemini-web",
+  junie: "junie",
 };
 
 const secretKinds = new Set<CredentialKind>([
@@ -30,6 +31,7 @@ const secretKinds = new Set<CredentialKind>([
   "openfree",
   "claude-agent",
   "gemini-web",
+  "junie",
 ]);
 
 export class CredentialValidationError extends Error {

@@ -32,7 +32,7 @@ import {
 
 function defaultBillingForTemplate(template: ProviderTemplate | null): ProviderBillingType {
   if (!template) return "pay_as_you_go";
-  if (template.protocol === "openfree" || template.protocol === "gemini-web") return "free";
+  if (template.protocol === "openfree" || template.protocol === "gemini-web" || template.protocol === "junie") return "free";
   const normName = template.name.toLowerCase();
   if (
     template.protocol === "antigravity" ||

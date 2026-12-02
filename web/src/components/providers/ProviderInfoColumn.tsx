@@ -87,6 +87,7 @@ export function ProviderInfoColumn({
     perch: "Perch AI CLI",
     freebuff: "Freebuff Gateway",
     "gemini-web": "Google Gemini Web",
+    junie: "JetBrains Junie",
   };
 
   const normalizeUrl = (url?: string) => (url ? url.trim().replace(/\/+$/, "").toLowerCase() : "");

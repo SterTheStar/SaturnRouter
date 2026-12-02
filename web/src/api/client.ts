@@ -108,7 +108,8 @@ export const openfreeCli = {
 export const providers = {
   validateCredential: (data: {
     base_url: string;
-    protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web";
+    protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
+  | "junie";
     api_key?: string;
     auth_code?: string;
     secret?: string;
@@ -131,7 +132,8 @@ export const providers = {
     avatar?: string;
     custom_headers?: unknown;
     billing_type?: import("../types").ProviderBillingType;
-    protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web";
+    protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
+  | "junie";
    }) =>
      request<import("../types").Provider>("/api/providers", {
        method: "POST",
@@ -146,7 +148,8 @@ export const providers = {
        avatar?: string | null;
        custom_headers?: unknown;
        billing_type?: import("../types").ProviderBillingType;
-       protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web";
+       protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
+  | "junie";
       credential_mode?: "fixed" | "round_robin" | "failover";
       fixed_credential_id?: string | null;
       is_active?: number;
@@ -181,7 +184,8 @@ export const providers = {
     id: string,
     data: {
       label: string;
-       kind?: "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web";
+       kind?: "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web"
+  | "junie";
       secret?: string;
       access_token?: string;
       refresh_token?: string;
