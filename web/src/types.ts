@@ -443,6 +443,7 @@ export type Page =
   | "dashboard"
   | "chat"
   | "models"
+  | "local-models"
   | "model-pools"
   | "skills"
   | "stats"

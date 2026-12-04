@@ -4,6 +4,7 @@ import { cors } from "@elysiajs/cors";
 import { staticPlugin } from "@elysiajs/static";
 import { config } from "./config";
 import { getDb } from "./db/connection";
+import { localModelsPlugin } from "./api/local-models.plugin";
 import { logger, requestHooks } from "./logger";
 import {
   authPlugin,
@@ -123,6 +124,7 @@ const protectedApp = new Elysia()
   })
   .use(providersPlugin)
   .use(modelsPlugin)
+  .use(localModelsPlugin)
   .use(modelPoolsPlugin)
   .use(keysPlugin)
   .use(settingsPlugin)

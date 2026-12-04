@@ -17,6 +17,14 @@ function parseJsonColumn(value: string | null): unknown {
 
 export function initSchema(db: Database): void {
   db.exec(`
+    CREATE TABLE IF NOT EXISTS local_models (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      repository TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      bytes INTEGER NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS providers (
       id          TEXT PRIMARY KEY,
       name        TEXT NOT NULL UNIQUE,

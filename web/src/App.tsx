@@ -15,6 +15,7 @@ import ProviderDetailPage from "./pages/ProviderDetailPage";
 import ApiKeysPage from "./pages/ApiKeysPage";
 import SettingsPage from "./pages/SettingsPage";
 import ModelsPage from "./pages/ModelsPage";
+import LocalModelsPage from "./pages/LocalModelsPage";
 import ModelPoolsPage from "./pages/ModelPoolsPage";
 import SkillsPage from "./pages/SkillsPage";
 import ChatPage from "./pages/ChatPage";
@@ -401,6 +402,7 @@ export default function App() {
               />
             )}
             {currentPage === "models" && <ModelsPage />}
+            {currentPage === "local-models" && <LocalModelsPage />}
             {currentPage === "model-pools" && <ModelPoolsPage />}
             {currentPage === "skills" && <SkillsPage />}
             {currentPage === "stats" && <StatsPage />}

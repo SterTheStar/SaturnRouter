@@ -26,6 +26,7 @@ const items = [
   { page: "dashboard" as Page, label: "Providers", icon: ProvidersLine },
   { page: "chat" as Page, label: "Chat", icon: ChatAiLine, badge: "Beta" },
   { page: "models" as Page, label: "Models", icon: ModelsLine },
+  { page: "local-models" as Page, label: "Local Models", icon: ModelsLine },
   { page: "model-pools" as Page, label: "Compound models", icon: CompoundLine },
   { page: "skills" as Page, label: "Skills & Prompts", icon: SkillsLine },
   { page: "keys" as Page, label: "API keys", icon: KeysLine },

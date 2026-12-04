@@ -10,6 +10,7 @@ const pagePaths: Partial<Record<Page, string>> = {
   dashboard: "/providers",
   chat: "/chat",
   models: "/models",
+  "local-models": "/local-models",
   "model-pools": "/compound-models",
   skills: "/skills",
   stats: "/stats",
@@ -60,6 +61,7 @@ export function routeFromPath(pathname: string): AppRoute {
 
   const staticRoutes: Record<string, Page> = {
     "/models": "models",
+    "/local-models": "local-models",
     "/compound-models": "model-pools",
     "/skills": "skills",
     "/stats": "stats",

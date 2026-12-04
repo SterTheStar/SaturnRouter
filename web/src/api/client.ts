@@ -1,5 +1,31 @@
 const API_BASE = "";
 
+export type LocalBackend = "cpu" | "cuda" | "rocm" | "vulkan" | "metal";
+export type GgufVariant = { filename: string; quantization: string | null; bytes: number | null };
+export type LocalModel = { id: string; name: string; repository: string; filename: string; bytes: number };
+export type LocalModelsStatus = {
+  hardware: {
+    platform: string; arch: string; options: LocalBackend[]; recommended: LocalBackend;
+    cpu: number | null; ram: { used: number; total: number };
+    gpu: { name: string; usage: number | null; used: number | null; total: number | null }[];
+  };
+  installed: LocalBackend[];
+  job: { kind: string; bytes: number; total: number | null } | null;
+  lastError: string | null;
+  active: { id: string; backend: LocalBackend } | null;
+  models: LocalModel[];
+};
+
+export const localModels = {
+  status: () => request<LocalModelsStatus>("/api/local-models/"),
+  catalog: (search: string, signal: AbortSignal) => request<string[]>(`/api/local-models/catalog?${new URLSearchParams({ search })}`, { signal }),
+  variants: (repository: string, signal: AbortSignal) => request<GgufVariant[]>(`/api/local-models/variants?${new URLSearchParams({ repository })}`, { signal }),
+  files: (repository: string) => request<string[]>(`/api/local-models/files?${new URLSearchParams({ repository })}`),
+  action: (path: string, method: "POST" | "PATCH" | "DELETE", body?: object) => request<{ ok: boolean }>(`/api/local-models/${path}`, {
+    method, body: body && JSON.stringify(body),
+  }),
+};
+
 function getToken(): string | null {
   return localStorage.getItem("saturn_token") || localStorage.getItem("klove_token");
 }
