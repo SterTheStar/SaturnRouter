@@ -1006,6 +1006,7 @@ export const modelsPlugin = (app: Elysia) =>
       {
         body: t.Object({
           model_id: t.Optional(t.String({ minLength: 1 })),
+          is_active: t.Optional(t.Boolean()),
           pretty_id: t.Optional(t.Union([t.String({ minLength: 1, maxLength: 80 }), t.Null()])),
           display_name: t.Optional(t.Union([t.String(), t.Null()])),
           model_type: t.Optional(modelTypeSchema),

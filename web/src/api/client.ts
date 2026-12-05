@@ -1,5 +1,11 @@
 const API_BASE = "";
 
+export const mcpSettings = {
+  status: () => request<{ enabled: boolean }>("/api/settings/mcp/"),
+  rotate: () => request<{ enabled: boolean; key: string }>("/api/settings/mcp/", { method: "POST" }),
+  revoke: () => request<{ enabled: boolean }>("/api/settings/mcp/", { method: "DELETE" }),
+};
+
 export type LocalBackend = "cpu" | "cuda" | "rocm" | "vulkan" | "metal";
 export type GgufVariant = { filename: string; quantization: string | null; bytes: number | null };
 export type LocalModel = { id: string; name: string; repository: string; filename: string; bytes: number };

@@ -825,6 +825,7 @@ export const modelService = {
       pretty_id?: string | null;
       display_name?: string | null;
       pricing_tiers?: PricingTier[];
+      is_active?: boolean;
     },
   ): Model | null {
     const db = getDb();
@@ -839,6 +840,11 @@ export const modelService = {
 
     const updates: string[] = [];
     const values: any[] = [];
+
+    if (input.is_active !== undefined) {
+      updates.push("is_active = ?");
+      values.push(Number(input.is_active));
+    }
 
     if (input.pretty_id !== undefined) {
       updates.push("pretty_id = ?");

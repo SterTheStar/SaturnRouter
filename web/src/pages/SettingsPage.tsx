@@ -38,6 +38,7 @@ import { modelDisplayId, modelPublicId } from "../lib/model-id";
 import GuardrailsTab from "../components/guardrails/GuardrailsTab";
 import UpdatesTab from "../components/updates/UpdatesTab";
 import ChangelogTab from "../components/updates/ChangelogTab";
+import McpSettingsTab from "../components/settings/McpSettingsTab";
 
 const tabs: Tab[] = [
   { id: "general", label: "General" },
@@ -45,6 +46,7 @@ const tabs: Tab[] = [
   { id: "guardrails", label: "Guardrails" },
   { id: "plugins", label: "Plugins" },
   { id: "security", label: "Security" },
+  { id: "mcp", label: "MCP" },
   { id: "updates", label: "Updates" },
   { id: "changelog", label: "Changelog" },
 ];
@@ -669,6 +671,8 @@ export default function SettingsPage({
           </CardContent>
         </Card>
       )}
+
+      {activeTab === "mcp" && <McpSettingsTab />}
 
       {activeTab === "updates" && <UpdatesTab />}
 

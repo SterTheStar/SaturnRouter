@@ -5,6 +5,8 @@ import { staticPlugin } from "@elysiajs/static";
 import { config } from "./config";
 import { getDb } from "./db/connection";
 import { localModelsPlugin } from "./api/local-models.plugin";
+import { mcpSettingsPlugin } from "./api/mcp-settings.plugin";
+import { createMcpHandler, isMcpInternalRequest } from "./mcp/server";
 import { logger, requestHooks } from "./logger";
 import {
   authPlugin,
@@ -75,7 +77,13 @@ const app = new Elysia()
     }
   })
   .onAfterHandle(requestHooks.onAfterHandle)
-  .onError(requestHooks.onError)
+  .onError((context) => {
+    if (isMcpInternalRequest(context.request)) {
+      const status = context.code === "VALIDATION" || context.code === "PARSE" ? 400 : 500;
+      return new Response(null, { status });
+    }
+    requestHooks.onError(context);
+  })
   .use(cors())
   .get("/api", () => ({
     name: "SaturnRouter API",
@@ -107,7 +115,8 @@ app.use(cavemanPublicPlugin);
 // Protected routes (require JWT)
 const protectedApp = new Elysia()
   .guard({
-    async beforeHandle({ jwt, headers, set }: any) {
+    async beforeHandle({ jwt, headers, set, request }: any) {
+      if (isMcpInternalRequest(request)) return;
       const auth = headers.authorization;
       if (!auth || !auth.startsWith("Bearer ")) {
         set.status = 401;
@@ -129,6 +138,7 @@ const protectedApp = new Elysia()
   .use(modelPoolsPlugin)
   .use(keysPlugin)
   .use(settingsPlugin)
+  .use(mcpSettingsPlugin)
   .use(statsPlugin)
   .use(requestLogsPlugin)
   .use(antigravityUsagePlugin)
@@ -146,6 +156,9 @@ const protectedApp = new Elysia()
   .use(updatesPlugin);
 
 app.use(protectedApp as any);
+
+const handleMcp = createMcpHandler(app);
+app.all("/api/mcp", ({ request }) => handleMcp(request), { parse: "none" });
 
 // OAuth callback listener is reachable on all network interfaces.
 new Elysia()
