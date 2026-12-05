@@ -439,6 +439,25 @@ export interface AntigravityUsage {
   }[];
 }
 
+export interface CcodeLimitWindow {
+  scope: string;
+  label: string;
+  limit_usd: number | null;
+  used_usd: number | null;
+  remaining_usd: number | null;
+  used_percent: number | null;
+  reset_at: string | null;
+  reset_in: string | null;
+}
+
+export interface CcodeUsage {
+  fetched_at: string;
+  plan: string | null;
+  credits_remaining_usd: number | null;
+  limits: CcodeLimitWindow[];
+  claude_cap: CcodeLimitWindow | null;
+}
+
 export type Page =
   | "dashboard"
   | "chat"

@@ -25,6 +25,7 @@ import {
   freebuffUsagePlugin,
   requestLogsPlugin,
   perchUsagePlugin,
+  ccodeUsagePlugin,
   rtkPlugin,
   chatPlugin,
   chatControlPlugin,
@@ -133,6 +134,7 @@ const protectedApp = new Elysia()
   .use(antigravityUsagePlugin)
   .use(freebuffUsagePlugin)
   .use(perchUsagePlugin)
+  .use(ccodeUsagePlugin)
   .use(codexPlugin)
   .use(rtkPlugin)
   .use(cavemanPlugin)

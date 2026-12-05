@@ -351,6 +351,13 @@ export const perch = {
     ),
 };
 
+export const ccode = {
+  usage: (credential_id: string) =>
+    request<import("../types").CcodeUsage>(
+      `/api/ccode/usage?credential_id=${encodeURIComponent(credential_id)}`,
+    ),
+};
+
 export const deepai = {
   login: (credential_id: string) =>
     request<{ auth_url: string; expires_at: string }>("/api/deepai/login", {

@@ -3,6 +3,7 @@ import {
   CCODE_DEFAULT_BASE_URL,
   CCODE_STATIC_MODELS,
   CCODE_USER_AGENT,
+  ccodeLimits,
   ccodeModels,
   ccodeResponses,
   ccodeTest,
@@ -69,5 +70,31 @@ describe("ccode requests", () => {
     const result = await ccodeValidate({ id: "cred", secret: "sk-lg-test" });
     expect(result.authenticated).toBe(true);
     await expect(ccodeValidate({ id: "cred", secret: "" })).rejects.toThrow("not configured");
+  });
+});
+
+describe("ccode limits", () => {
+  test("parses limit windows and computes usage from limit/remaining", async () => {
+    globalThis.fetch = mock(async () =>
+      new Response(JSON.stringify({
+        plan: "pro",
+        limits: {
+          "5h": { limit: 14, remaining: 9.5, reset_at: "2026-12-05T18:00:00Z", reset_in: "2h" },
+          weekly: { limit: 35, used: 10 },
+        },
+        claude: { limit: 35, remaining: 20 },
+      }), { status: 200 }),
+    ) as unknown as typeof fetch;
+    const limits = await ccodeLimits({ id: "cred-limits", secret: "sk-lg-test" });
+    expect(limits.plan).toBe("pro");
+    expect(limits.limits).toHaveLength(2);
+    expect(limits.limits[0].used_usd).toBeCloseTo(4.5);
+    expect(limits.limits[0].used_percent).toBeCloseTo((4.5 / 14) * 100);
+    expect(limits.claude_cap?.label).toBe("Claude monthly cap");
+  });
+
+  test("surfaces upstream failures", async () => {
+    globalThis.fetch = mock(async () => new Response("denied", { status: 403 })) as unknown as typeof fetch;
+    await expect(ccodeLimits({ id: "cred-bad", secret: "bad" })).rejects.toThrow("(403)");
   });
 });

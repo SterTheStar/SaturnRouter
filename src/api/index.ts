@@ -20,6 +20,7 @@ import {
 } from "./codex.plugin";
 import { requestLogsPlugin } from "./request-logs.plugin";
 import { perchUsagePlugin } from "./perch.plugin";
+import { ccodeUsagePlugin } from "./ccode.plugin";
 import { rtkPlugin } from "../plugins/rtk";
 import { guardrailsPlugin } from "../plugins/guardrails";
 import { setupPlugin } from "./setup.plugin";
@@ -45,6 +46,7 @@ export {
   freebuffUsagePlugin,
   requestLogsPlugin,
   perchUsagePlugin,
+  ccodeUsagePlugin,
   rtkPlugin,
   guardrailsPlugin,
   chatPlugin,

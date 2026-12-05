@@ -8,10 +8,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { antigravity, codex, deepai, freebuff, perch, providers } from "../api/client";
+import { antigravity, ccode, codex, deepai, freebuff, perch, providers } from "../api/client";
 import type {
   AntigravityQuotaBucket,
   AntigravityUsage,
+  CcodeLimitWindow,
+  CcodeUsage,
   CodexUsage,
   CodexUsageWindow,
   PerchUsage,
@@ -288,6 +290,57 @@ function PerchUsageSummary({ usage }: { usage: PerchUsage | null }) {
   );
 }
 
+function CcodeLimitBar({ window }: { window: CcodeLimitWindow }) {
+  const used = window.used_percent ?? 0;
+  const tone = used >= 90 ? "bg-red-500" : used >= 70 ? "bg-amber-500" : "bg-emerald-500";
+  const reset = usageDate(window.reset_at);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className="text-foreground">{window.label}</span>
+        <span className="font-normal text-foreground tabular-nums">
+          {window.used_usd !== null && window.limit_usd !== null
+            ? `${usageUsd(window.used_usd)} / ${usageUsd(window.limit_usd)}`
+            : window.remaining_usd !== null
+              ? `${usageUsd(window.remaining_usd)} left`
+              : "—"}
+        </span>
+      </div>
+      <div className="h-2 overflow-hidden rounded-full bg-muted">
+        <div className={`h-full rounded-full ${tone} transition-all`} style={{ width: `${Math.min(100, Math.max(0, used))}%` }} />
+      </div>
+      <div className="text-xs text-muted-foreground">
+        {`${used.toFixed(0)}% used`}
+        {reset ? ` · Frees up ${reset}` : ""}
+        {window.reset_in ? ` (${window.reset_in})` : ""}
+      </div>
+    </div>
+  );
+}
+
+function CcodeUsageSummary({ usage }: { usage: CcodeUsage | null }) {
+  if (!usage)
+    return <div className="text-sm text-muted-foreground">No CCode usage data returned.</div>;
+  if (!usage.limits.length && !usage.claude_cap)
+    return <div className="text-sm text-tertiary">CCode returned no limit windows for this key.</div>;
+  const updated = usageDate(usage.fetched_at);
+  return (
+    <div className="space-y-5">
+      {usage.limits.map((window) => (
+        <CcodeLimitBar key={window.scope} window={window} />
+      ))}
+      {usage.claude_cap && <CcodeLimitBar window={usage.claude_cap} />}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {usage.plan && <span>Plan: {usage.plan}</span>}
+        {usage.credits_remaining_usd !== null && (
+          <span>Credits: {usageUsd(usage.credits_remaining_usd)}</span>
+        )}
+        {updated && <span>Updated: {updated}</span>}
+      </div>
+    </div>
+  );
+}
+
 const ARGON_NOTE =
   "For paid Pro plans, Argon quota is separate. Higher Argon quota (included as part of the larger Gemini quota bucket) is available on Ultra plans.";
 
@@ -535,6 +588,10 @@ function getAccountCardWeight(account: any): number {
   if (account.provider.protocol === "deepai") {
     return 220;
   }
+  if (account.provider.protocol === "ccode") {
+    const windows = (account.ccodeUsage?.limits?.length ?? 0) + (account.ccodeUsage?.claude_cap ? 1 : 0);
+    return 160 + Math.max(1, windows) * 70;
+  }
   return 190;
 }
 
@@ -549,6 +606,7 @@ export default function UsageLimitsPage() {
       freebuffUsage: any | null;
       perchUsage: PerchUsage | null;
       deepaiUsage: any | null;
+      ccodeUsage: CcodeUsage | null;
     }[]
   >([]);
   const [loading, setLoading] = useState(true);
@@ -575,7 +633,8 @@ export default function UsageLimitsPage() {
           provider.protocol === "antigravity" ||
           provider.protocol === "freebuff" ||
           provider.protocol === "perch" ||
-          provider.protocol === "deepai",
+          provider.protocol === "deepai" ||
+          provider.protocol === "ccode",
       );
       const accountGroups = await Promise.all(
         usageProviders.map(async (provider) => {
@@ -585,11 +644,24 @@ export default function UsageLimitsPage() {
               (credential.kind === "antigravity" && credential.email) ||
               (credential.kind === "freebuff" && credential.masked_secret) ||
               credential.kind === "perch" ||
-              (provider.protocol === "deepai" && credential.kind === "api_key" && Boolean(credential.masked_secret)),
+              (provider.protocol === "deepai" && credential.kind === "api_key" && Boolean(credential.masked_secret)) ||
+              (provider.protocol === "ccode" && credential.kind === "api_key" && Boolean(credential.masked_secret)),
           );
           return Promise.all(
             credentials.map(async (credential) => {
               try {
+                if (provider.protocol === "ccode")
+                  return {
+                    provider,
+                    credential,
+                    usage: null,
+                    credits: [],
+                    antigravityQuota: null,
+                    freebuffUsage: null,
+                    perchUsage: null,
+                    deepaiUsage: null,
+                    ccodeUsage: await ccode.usage(credential.id),
+                  };
                 if (provider.protocol === "perch")
                   return {
                     provider,
@@ -600,6 +672,7 @@ export default function UsageLimitsPage() {
                     freebuffUsage: null,
                     perchUsage: await perch.usage(credential.id),
                     deepaiUsage: null,
+                    ccodeUsage: null,
                   };
                 if (provider.protocol === "deepai")
                   return {
@@ -611,6 +684,7 @@ export default function UsageLimitsPage() {
                     freebuffUsage: null,
                     perchUsage: null,
                     deepaiUsage: await deepai.usage(credential.id),
+                    ccodeUsage: null,
                   };
                 if (provider.protocol === "antigravity")
                   return {
@@ -622,6 +696,7 @@ export default function UsageLimitsPage() {
                     freebuffUsage: null,
                     perchUsage: null,
                     deepaiUsage: null,
+                    ccodeUsage: null,
                   };
                 if (provider.protocol === "freebuff")
                   return {
@@ -633,6 +708,7 @@ export default function UsageLimitsPage() {
                     freebuffUsage: await freebuff.usage(credential.id),
                     perchUsage: null,
                     deepaiUsage: null,
+                    ccodeUsage: null,
                   };
                 const [usageResult, creditResult] = await Promise.all([
                   codex.usage(credential.id),
@@ -647,6 +723,7 @@ export default function UsageLimitsPage() {
                   freebuffUsage: null,
                     perchUsage: null,
                     deepaiUsage: null,
+                    ccodeUsage: null,
                 };
               } catch {
                 return {
@@ -658,6 +735,7 @@ export default function UsageLimitsPage() {
                   freebuffUsage: null,
                   perchUsage: null,
                   deepaiUsage: null,
+                  ccodeUsage: null,
                 };
               }
             }),
@@ -738,6 +816,7 @@ export default function UsageLimitsPage() {
     freebuffUsage: freebuffData,
     perchUsage: perchData,
     deepaiUsage: deepaiData,
+    ccodeUsage: ccodeData,
   }: (typeof accounts)[0]) => (
     <Card key={credential.id} className="border border-border shadow-none">
       <CardHeader>
@@ -791,7 +870,9 @@ export default function UsageLimitsPage() {
                       {provider.protocol === "deepai" &&
                       deepaiData?.summary?.username
                         ? `DeepAI Code · ${deepaiData.summary.plan ?? "free"}`
-                        : `${accountIdentity(provider, credential)} · ${
+                        : provider.protocol === "ccode"
+                          ? `CCode${ccodeData?.plan ? ` · ${ccodeData.plan}` : ""}${ccodeData?.credits_remaining_usd !== null && ccodeData?.credits_remaining_usd !== undefined ? ` · ${usageUsd(ccodeData.credits_remaining_usd)} credits` : ""}`
+                          : `${accountIdentity(provider, credential)} · ${
                             provider.protocol === "antigravity"
                               ? "Antigravity account"
                               : provider.protocol === "deepai"
@@ -845,7 +926,15 @@ export default function UsageLimitsPage() {
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
-        {provider.protocol === "deepai" ? (
+        {provider.protocol === "ccode" ? (
+          ccodeData ? (
+            <CcodeUsageSummary usage={ccodeData} />
+          ) : (
+            <div className="text-sm text-tertiary">
+              No CCode usage data returned.
+            </div>
+          )
+        ) : provider.protocol === "deepai" ? (
           <DeepAIUsageSummary usage={deepaiData} />
         ) : provider.protocol === "freebuff" ? (
           <FreebuffUsageSummary usage={freebuffData} />
