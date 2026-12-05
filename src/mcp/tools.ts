@@ -56,6 +56,12 @@ export const operations: readonly Operation[] = [
   ["caveman_set_level", "POST", "/api/caveman/level", "Configure the Caveman plugin level."],
   ["api_keys_list", "GET", "/api/keys", "List gateway API key metadata, without revealing keys.", { paginate: true }],
   ["api_key_revoke", "DELETE", "/api/keys/:id", "Revoke a gateway API key."],
+  ["antigravity_quota", "GET", "/api/antigravity/usage", "Read upstream Antigravity quota, remaining capacity and scheduled resets by model or quota bucket. Pass query.credential_id from credentials_list.", { query: true }],
+  ["codex_quota", "GET", "/api/codex/usage", "Read upstream Codex rate-limit windows, usage percentages, reset timestamps and reported credit balance. Pass query.credential_id from credentials_list.", { query: true }],
+  ["codex_reset_credits", "GET", "/api/codex/reset-credits", "Check available Codex reset credits without consuming them. Pass query.credential_id from credentials_list.", { query: true }],
+  ["ccode_quota", "GET", "/api/ccode/usage", "Read upstream CCode limits and reset information. Pass query.credential_id from credentials_list.", { query: true }],
+  ["freebuff_quota", "GET", "/api/freebuff/usage", "Read upstream Freebuff usage and credit availability. Pass query.credential_id from credentials_list.", { query: true }],
+  ["perch_quota", "GET", "/api/perch/usage", "Read upstream Perch usage limits. Pass query.credential_id from credentials_list.", { query: true }],
   ...(["overview", "by-provider", "by-model", "daily", "tps", "uptime", "health"] as const).map((metric): Operation => [
     "stats_" + metric.replaceAll("-", "_"), "GET", "/api/stats/" + metric, "Read usage statistics: " + metric + ".", { query: true, paginate: true },
   ]),
