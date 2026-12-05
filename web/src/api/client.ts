@@ -135,7 +135,7 @@ export const providers = {
   validateCredential: (data: {
     base_url: string;
     protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
-  | "junie";
+  | "junie" | "ccode";
     api_key?: string;
     auth_code?: string;
     secret?: string;
@@ -159,7 +159,7 @@ export const providers = {
     custom_headers?: unknown;
     billing_type?: import("../types").ProviderBillingType;
     protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
-  | "junie";
+  | "junie" | "ccode";
    }) =>
      request<import("../types").Provider>("/api/providers", {
        method: "POST",
@@ -175,7 +175,7 @@ export const providers = {
        custom_headers?: unknown;
        billing_type?: import("../types").ProviderBillingType;
        protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
-  | "junie";
+  | "junie" | "ccode";
       credential_mode?: "fixed" | "round_robin" | "failover";
       fixed_credential_id?: string | null;
       is_active?: number;
@@ -211,7 +211,7 @@ export const providers = {
     data: {
       label: string;
        kind?: "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web"
-  | "junie";
+  | "junie" | "ccode";
       secret?: string;
       access_token?: string;
       refresh_token?: string;

@@ -15,6 +15,7 @@ const protocolIcons: Partial<Record<string, string>> = {
   deepai: "/api/media/avatars/presets/deepai.svg",
   "gemini-web": "/api/media/avatars/presets/gemini-web.svg",
   junie: "/api/media/avatars/presets/junie.svg",
+  ccode: "https://app.ccode.si/favicon.ico",
 };
 
 /** Google favicon service URL for the host of an endpoint, or null when it cannot be parsed. */

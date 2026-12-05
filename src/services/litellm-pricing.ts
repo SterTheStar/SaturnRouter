@@ -40,6 +40,7 @@ const PROVIDER_KEYS: Record<string, string[]> = {
   "gemini-web": ["gemini", "google"],
   // Junie proxies OpenAI, Anthropic and xAI models behind one endpoint.
   junie: ["openai", "anthropic", "xai"],
+  ccode: ["openai"],
 };
 
 let catalog: Record<string, CatalogEntry> | null = null;

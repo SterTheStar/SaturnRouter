@@ -45,6 +45,7 @@ import { getLiteLLMPricing, refreshLiteLLMPricing, getLiteLLMModelInfo } from ".
 import { deepaiModels, deepaiTest } from "../integrations/deepai";
 import { geminiWebModels, geminiWebTest } from "../integrations/gemini-web";
 import { junieModels, junieTest } from "../integrations/junie";
+import { ccodeModels, ccodeTest } from "../integrations/ccode";
 import { isFreeModel } from "../services/model-billing.helper";
 import { isMediaOnlyModel, testMediaModel } from "../services/media-test.service";
 
@@ -634,6 +635,22 @@ export const modelsPlugin = (app: Elysia) =>
             return { success: true, models_found: selected.length, message: `Synced ${selected.length} Conol models from ${provider.name}` };
           }
 
+          if (provider.protocol === "ccode") {
+            const available = ccodeModels();
+            if (query.preview === true) return await preview(available);
+            const selected = selectModels(available);
+            for (const model of selected)
+              saveSyncedModel({
+                provider_id: id,
+                model_id: model.id,
+                display_name: model.display_name,
+                is_manual: 0,
+                is_active: 1,
+                ...await resolveModelMetadata(provider.protocol, model.id, model),
+              });
+            return { success: true, models_found: selected.length, message: `Synced ${selected.length} CCode models from ${provider.name}` };
+          }
+
           if (provider.protocol === "chatgpt") {
             const credential =
               credentialService.select(
@@ -876,8 +893,10 @@ export const modelsPlugin = (app: Elysia) =>
                      ? await perchTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "gemini-web"
                      ? await geminiWebTest(model.model_id, credential, provider.base_url)
-                     : provider.protocol === "junie"
+                   : provider.protocol === "junie"
                        ? await junieTest(model.model_id, credential, provider.base_url)
+                     : provider.protocol === "ccode"
+                       ? await ccodeTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "deepai"
                      ? await deepaiTest(model.model_id, credential.secret ?? "")
               : provider.protocol === "chatgpt"

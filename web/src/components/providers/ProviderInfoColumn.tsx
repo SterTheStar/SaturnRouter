@@ -88,6 +88,7 @@ export function ProviderInfoColumn({
     freebuff: "Freebuff Gateway",
     "gemini-web": "Google Gemini Web",
     junie: "JetBrains Junie",
+    ccode: "CCode API",
   };
 
   const normalizeUrl = (url?: string) => (url ? url.trim().replace(/\/+$/, "").toLowerCase() : "");

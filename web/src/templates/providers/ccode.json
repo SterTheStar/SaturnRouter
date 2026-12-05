@@ -1,0 +1,13 @@
+{
+  "id": "ccode",
+  "name": "CCode",
+  "protocol": "ccode",
+  "description": "CCode Pro models through an OpenAI-compatible gateway. Uses a CCode API key (sk-lg-...) with the CLI User-Agent so free-plan models work outside the CCode app.",
+  "website": "https://app.ccode.si",
+  "docsUrl": "https://app.ccode.si/plans",
+  "placeholder": "https://api.ccode.si",
+  "logo": "https://app.ccode.si/favicon.ico",
+  "preset": false,
+  "category": "hosted",
+  "integrationType": "cloud-api"
+}

@@ -16,7 +16,8 @@ export type ProviderProtocol =
   | "claude-agent"
   | "deepai"
   | "gemini-web"
-  | "junie";
+  | "junie"
+  | "ccode";
 
 export type ProviderCategory = "official" | "hosted" | "local" | "aggregator";
 
@@ -63,7 +64,9 @@ const PRIORITY_ORDER: string[] = [
   "atomesus",
   "conol",
   "perch",
+  "ccode",
   "freebuff",
+  "claude-agent",
 ];
 
 const loadedTemplates: ProviderTemplate[] = Object.values(modules);

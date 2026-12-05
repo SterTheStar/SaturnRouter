@@ -27,6 +27,7 @@ import { openfreeResponses } from "../integrations/openfree";
 import { claudeAgentResponses, CLAUDE_AGENT_ENABLED } from "../integrations/claude-agent";
 import { cleanQwenStream, extractQwenContent, qwenResponses } from "../integrations/qwen";
 import { junieResponses } from "../integrations/junie";
+import { ccodeResponses } from "../integrations/ccode";
 import { atomesusResponses } from "../integrations/atomesus";
 import { conolContent, conolModelMetadataFromId, conolResponses } from "../integrations/conol";
 import { MODEL_TYPE_INFO } from "../services/model-type";
@@ -2239,6 +2240,69 @@ export const proxyPlugin = (app: Elysia) =>
           set.status = statusCode;
           requestLogService.complete(requestLogId, { status: "error", statusCode, error: errorMessage(failures.at(-1)) });
           return { error: "Junie request failed", message: errorMessage(failures.at(-1)) };
+        }
+
+        if (provider.protocol === "ccode") {
+          const attempted = new Set<string>();
+          const failures: unknown[] = [];
+          while (credential && !attempted.has(credential.id)) {
+            attempted.add(credential.id);
+            try {
+              const start = performance.now();
+              const response = await ccodeResponses(
+                body,
+                parsed.modelId,
+                credential,
+                provider.base_url,
+                request.signal,
+              );
+              const modelRecord = modelService.findByProviderAndModel(provider.id, parsed.modelId);
+              if (!body.stream) {
+                const completion = await response.json();
+                const durationMs = Math.round(performance.now() - start);
+                const details = tokenDetails(completion.usage);
+                const promptTokens = Number(completion.usage?.prompt_tokens ?? completion.usage?.input_tokens ?? 0) || countMessages(body.messages, { model: parsed.modelId, provider: provider.name });
+                const completionTokens = Number(completion.usage?.completion_tokens ?? completion.usage?.output_tokens ?? 0) || countCompletion(completion.choices?.[0]?.message?.content ?? "", { model: parsed.modelId, provider: provider.name });
+                const usage = usageService.record(
+                  provider.id,
+                  modelRecord?.id ?? parsed.modelId,
+                  parsed.modelId,
+                  promptTokens,
+                  completionTokens,
+                  durationMs,
+                  durationMs,
+                  details,
+                );
+                requestLogService.complete(requestLogId, {
+                  promptTokens,
+                  completionTokens,
+                  cacheRead: details.cacheRead,
+                  cacheWrite: details.cacheWrite,
+                  cost: usage.estimated_cost_usd,
+                  durationMs,
+                });
+                credentialService.clearError(credential.id);
+                return fixThinkTag(completion);
+              }
+              return recordSseUsageResponse(fixThinkTagStream(response), (promptTokens, completionTokens, durationMs, generationDurationMs, details) => {
+                const usage = usageService.record(provider.id, modelRecord?.id ?? parsed.modelId, parsed.modelId, promptTokens, completionTokens, durationMs, generationDurationMs, details);
+                requestLogService.complete(requestLogId, { promptTokens, completionTokens, cacheRead: details?.cacheRead, cacheWrite: details?.cacheWrite, cost: usage.estimated_cost_usd, durationMs });
+              }, start, undefined, { messages: body.messages, model: parsed.modelId, provider: provider.name, onProgress: (chars) => requestLogService.progress(requestLogId, chars) });
+            } catch (error: any) {
+              failures.push(error);
+              requestLogService.captureError(requestLogId, error);
+              credentialService.markError(credential.id, error.message);
+              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              if (!next || attempted.has(next.id)) break;
+              credential = next;
+              requestLogService.setCredential(requestLogId, credential);
+            }
+          }
+          const statusCode = failureStatus(failures);
+          set.status = statusCode;
+          requestLogService.complete(requestLogId, { status: "error", statusCode, error: errorMessage(failures.at(-1)) });
+          return { error: "CCode request failed", message: errorMessage(failures.at(-1)) };
         }
 
         if (provider.protocol === "perch") {

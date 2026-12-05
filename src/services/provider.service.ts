@@ -18,11 +18,13 @@ export function defaultBillingTypeForProvider(protocol: string, name?: string, b
     normProto === "codex" ||
     normProto === "chatgpt" ||
     normProto === "perch" ||
+    normProto === "ccode" ||
     normProto === "claude-agent" ||
     normProto === "deepai" ||
     normName.includes("claude-agent") ||
     normName.includes("claude agent") ||
     normName.includes("perch") ||
+    normName.includes("ccode") ||
     normName.includes("deepcode") ||
     normName.includes("antigravity") ||
     normName.includes("codex") ||
@@ -284,6 +286,8 @@ export const providerService = {
           ? "Gemini Web session"
         : protocol === "junie"
           ? "Junie account"
+        : protocol === "ccode"
+          ? "CCode API key"
                 : "Default API key",
       protocol === "codex"
         ? "codex"

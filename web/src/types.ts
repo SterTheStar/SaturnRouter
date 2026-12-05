@@ -9,7 +9,7 @@ export interface Provider {
   avatar_sources: string[];
   avatar_override?: string | null;
   protocol: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
-  | "junie";
+  | "junie" | "ccode";
   is_active: number;
   billing_type?: ProviderBillingType;
   created_at: string;
