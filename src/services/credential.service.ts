@@ -2,10 +2,11 @@ import { getDb } from "../db/connection";
 import { decryptSecret, encryptSecret } from "./secret.service";
 import { logger } from "../logger";
 import { validateCredential } from "./credential-validation";
-import type { ProviderProtocol } from "./provider-appearance";
+import { isStandardApiProtocol, type ProviderProtocol } from "./provider-appearance";
 
 export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web" | "junie" | "capy";
 export type CredentialMode = "fixed" | "round_robin" | "failover";
+export type CredentialBudgetPeriod = "onetime" | "monthly";
 
 export interface ProviderCredential {
   id: string;
@@ -23,6 +24,11 @@ export interface ProviderCredential {
   expires_at?: number | null;
   fingerprint_json?: string | null;
   quota_json?: string | null;
+  budget_limit_usd?: number | null;
+  budget_period?: CredentialBudgetPeriod;
+  budget_spent_usd?: number;
+  budget_period_start?: string | null;
+  budget_exceeded_at?: string | null;
   is_active: number;
   last_used_at: string | null;
   last_error: string | null;
@@ -40,6 +46,11 @@ export interface ProviderCredentialPublic {
   project_id?: string | null;
   expires_at?: number | null;
   masked_secret: string | null;
+  budget_limit_usd: number | null;
+  budget_period: CredentialBudgetPeriod;
+  budget_spent_usd: number;
+  budget_period_start: string | null;
+  budget_exceeded_at: string | null;
   is_active: number;
   last_used_at: string | null;
   last_error: string | null;
@@ -63,6 +74,11 @@ function toPublic(credential: ProviderCredential): ProviderCredentialPublic {
     project_id: credential.project_id ?? null,
     expires_at: credential.expires_at ?? null,
     masked_secret: mask(credential.secret ?? credential.account_id),
+    budget_limit_usd: credential.budget_limit_usd ?? null,
+    budget_period: (credential.budget_period === "onetime" ? "onetime" : "monthly") as CredentialBudgetPeriod,
+    budget_spent_usd: Number(credential.budget_spent_usd ?? 0),
+    budget_period_start: credential.budget_period_start ?? null,
+    budget_exceeded_at: credential.budget_exceeded_at ?? null,
     is_active: credential.is_active,
     last_used_at: credential.last_used_at,
     last_error: credential.last_error,
@@ -70,8 +86,27 @@ function toPublic(credential: ProviderCredential): ProviderCredentialPublic {
   };
 }
 
+function currentBudgetMonth(now = new Date()): string {
+  return now.toISOString().slice(0, 7);
+}
+
 export const credentialService = {
+  rolloverMonthlyBudgets(providerId?: string, now = new Date()): void {
+    const db = getDb();
+    const month = currentBudgetMonth(now);
+    if (providerId) {
+      db.query(
+        "UPDATE provider_credentials SET budget_spent_usd = 0, budget_exceeded_at = NULL, budget_period_start = ?, updated_at = datetime('now') WHERE provider_id = ? AND budget_period = 'monthly' AND (budget_period_start IS NULL OR budget_period_start != ?)",
+      ).run(month, providerId, month);
+    } else {
+      db.query(
+        "UPDATE provider_credentials SET budget_spent_usd = 0, budget_exceeded_at = NULL, budget_period_start = ?, updated_at = datetime('now') WHERE budget_period = 'monthly' AND (budget_period_start IS NULL OR budget_period_start != ?)",
+      ).run(month, month);
+    }
+  },
+
   findAll(providerId: string): ProviderCredentialPublic[] {
+    this.rolloverMonthlyBudgets(providerId);
     const db = getDb();
     return (
       db
@@ -161,6 +196,8 @@ export const credentialService = {
     expires_at?: number;
     fingerprint_json?: string;
     quota_json?: string;
+    budget_limit_usd?: number | null;
+    budget_period?: CredentialBudgetPeriod;
   }): ProviderCredentialPublic {
     const provider = getDb().query("SELECT protocol FROM providers WHERE id = ?").get(input.provider_id) as { protocol: ProviderProtocol } | null;
     if (!provider) throw new Error("Provider not found");
@@ -170,10 +207,24 @@ export const credentialService = {
       accountId: input.account_id,
       allowIncompleteOAuth: provider.protocol !== "conol",
     });
+    const budgetLimit = input.budget_limit_usd ?? null;
+    if (budgetLimit !== null) {
+      if (!isStandardApiProtocol(provider.protocol)) {
+        throw new Error("Budget limits are only supported for standard API key providers");
+      }
+      if (!Number.isFinite(budgetLimit) || budgetLimit < 0) {
+        throw new Error("Budget limit must be a non-negative number");
+      }
+    }
+    const budgetPeriod: CredentialBudgetPeriod = input.budget_period === "onetime" ? "onetime" : "monthly";
+    const budgetPeriodStart = budgetLimit !== null
+      ? (budgetPeriod === "monthly" ? currentBudgetMonth() : new Date().toISOString())
+      : null;
+    const budgetExceededAt = budgetLimit !== null && budgetLimit <= 0 ? new Date().toISOString() : null;
     const id = crypto.randomUUID();
     getDb()
       .query(
-        "INSERT INTO provider_credentials (id, provider_id, label, kind, secret, access_token, refresh_token, id_token, account_id, email, project_id, managed_project_id, expires_at, fingerprint_json, quota_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO provider_credentials (id, provider_id, label, kind, secret, access_token, refresh_token, id_token, account_id, email, project_id, managed_project_id, expires_at, fingerprint_json, quota_json, budget_limit_usd, budget_period, budget_spent_usd, budget_period_start, budget_exceeded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)",
       )
       .run(
         id,
@@ -191,6 +242,10 @@ export const credentialService = {
         input.expires_at ?? null,
         encryptSecret(input.fingerprint_json),
         input.quota_json ?? null,
+        budgetLimit,
+        budgetPeriod,
+        budgetPeriodStart,
+        budgetExceededAt,
       );
     return toPublic(this.findById(id)!);
   },
@@ -212,19 +267,30 @@ export const credentialService = {
       expires_at?: number | null;
       fingerprint_json?: string | null;
       quota_json?: string | null;
+      budget_limit_usd?: number | null;
+      budget_period?: CredentialBudgetPeriod;
+      reset_budget?: boolean;
     },
   ) {
     const existing = this.findById(id);
     if (!existing) return null;
+    const provider = getDb().query("SELECT protocol FROM providers WHERE id = ?").get(existing.provider_id) as { protocol: ProviderProtocol } | null;
+    if (!provider) throw new Error("Provider not found");
     if (input.kind !== undefined || input.secret !== undefined) {
-      const provider = getDb().query("SELECT protocol FROM providers WHERE id = ?").get(existing.provider_id) as { protocol: ProviderProtocol } | null;
-      if (!provider) throw new Error("Provider not found");
       validateCredential(provider.protocol, input.kind ?? existing.kind, input.secret !== undefined ? input.secret : existing.secret, {
         accessToken: input.access_token !== undefined ? input.access_token : existing.access_token,
         refreshToken: input.refresh_token !== undefined ? input.refresh_token : existing.refresh_token,
         accountId: input.account_id !== undefined ? input.account_id : existing.account_id,
         allowIncompleteOAuth: provider.protocol !== "conol",
       });
+    }
+    if (input.budget_limit_usd !== undefined && input.budget_limit_usd !== null) {
+      if (!isStandardApiProtocol(provider.protocol)) {
+        throw new Error("Budget limits are only supported for standard API key providers");
+      }
+      if (!Number.isFinite(input.budget_limit_usd) || input.budget_limit_usd < 0) {
+        throw new Error("Budget limit must be a non-negative number");
+      }
     }
     const updates: string[] = [];
     const values: any[] = [];
@@ -248,6 +314,51 @@ export const credentialService = {
         updates.push(`${field} = ?`);
         values.push(input[field]);
       }
+    }
+    const hasBudgetChange =
+      input.budget_limit_usd !== undefined ||
+      input.budget_period !== undefined ||
+      input.reset_budget === true;
+    if (hasBudgetChange) {
+      const effectivePeriod: CredentialBudgetPeriod =
+        input.budget_period ?? (existing.budget_period === "onetime" ? "onetime" : "monthly");
+      const effectiveLimit =
+        input.budget_limit_usd !== undefined ? input.budget_limit_usd : (existing.budget_limit_usd ?? null);
+      let effectiveSpent = Number(existing.budget_spent_usd ?? 0);
+      let effectivePeriodStart = existing.budget_period_start ?? null;
+
+      if (input.reset_budget) {
+        effectiveSpent = 0;
+        effectivePeriodStart = effectivePeriod === "monthly" ? currentBudgetMonth() : new Date().toISOString();
+      } else if (effectivePeriod === "monthly") {
+        const month = currentBudgetMonth();
+        if (effectivePeriodStart !== month) {
+          effectiveSpent = 0;
+          effectivePeriodStart = month;
+        }
+      } else if (effectivePeriod === "onetime" && !effectivePeriodStart) {
+        effectivePeriodStart = new Date().toISOString();
+      }
+
+      const effectiveExceededAt =
+        effectiveLimit !== null && effectiveSpent >= effectiveLimit
+          ? (existing.budget_exceeded_at ?? new Date().toISOString())
+          : null;
+
+      updates.push(
+        "budget_limit_usd = ?",
+        "budget_period = ?",
+        "budget_spent_usd = ?",
+        "budget_period_start = ?",
+        "budget_exceeded_at = ?",
+      );
+      values.push(
+        effectiveLimit,
+        effectivePeriod,
+        effectiveSpent,
+        effectivePeriodStart,
+        effectiveExceededAt,
+      );
     }
     if (!updates.length)
       return this.findById(id) ? toPublic(this.findById(id)!) : null;
@@ -294,19 +405,70 @@ export const credentialService = {
     ).request_sequence;
   },
 
+  resetBudget(id: string) {
+    return this.update(id, { reset_budget: true });
+  },
+
+  recordSpend(id: string, costUsd: number, now = new Date()): void {
+    const db = getDb();
+    const existing = db
+      .query("SELECT provider_id, budget_limit_usd, budget_period, budget_period_start, budget_exceeded_at FROM provider_credentials WHERE id = ?")
+      .get(id) as {
+      provider_id: string;
+      budget_limit_usd: number | null;
+      budget_period: string;
+      budget_period_start: string | null;
+      budget_exceeded_at: string | null;
+    } | null;
+    if (!existing) return;
+    if (existing.budget_period === "monthly") {
+      this.rolloverMonthlyBudgets(existing.provider_id, now);
+    }
+    const delta = Number.isFinite(costUsd) && costUsd > 0 ? costUsd : 0;
+    const exceededTimestamp = now.toISOString();
+    db.query(
+      `UPDATE provider_credentials
+       SET budget_spent_usd = budget_spent_usd + ?,
+           budget_exceeded_at = CASE
+             WHEN budget_limit_usd IS NOT NULL AND (budget_spent_usd + ?) >= budget_limit_usd
+             THEN COALESCE(budget_exceeded_at, ?)
+             ELSE budget_exceeded_at
+           END,
+           updated_at = datetime('now')
+       WHERE id = ?`,
+    ).run(delta, delta, exceededTimestamp, id);
+    if (!existing.budget_exceeded_at && existing.budget_limit_usd !== null) {
+      const updated = db
+        .query("SELECT budget_spent_usd, budget_limit_usd, budget_exceeded_at FROM provider_credentials WHERE id = ?")
+        .get(id) as { budget_spent_usd: number; budget_limit_usd: number | null; budget_exceeded_at: string | null } | null;
+      if (updated?.budget_exceeded_at) {
+        logger.warn("Credential budget limit reached; credential marked invalid until reset or rollover", {
+          credential_id: id,
+          provider_id: existing.provider_id,
+          budget_spent_usd: updated.budget_spent_usd,
+          budget_limit_usd: updated.budget_limit_usd,
+        });
+      }
+    }
+  },
+
   select(
     providerId: string,
     mode: CredentialMode,
     fixedId?: string | null,
     requestSequence?: number,
   ): ProviderCredential | null {
+    this.rolloverMonthlyBudgets(providerId);
     const db = getDb();
     const provider = db
       .query("SELECT protocol FROM providers WHERE id = ?")
       .get(providerId) as { protocol: string } | null;
+    const budgetEligibility = (alias: string) =>
+      `(${alias}.budget_limit_usd IS NULL OR (${alias}.budget_exceeded_at IS NULL AND ${alias}.budget_spent_usd < ${alias}.budget_limit_usd))`;
     const credentialEligibility = (alias: string) =>
-      provider?.protocol === "codex"
-        ? `${alias}.kind = 'codex' AND ${alias}.access_token IS NOT NULL`
+      `(${
+        provider?.protocol === "codex"
+          ? `${alias}.kind = 'codex' AND ${alias}.access_token IS NOT NULL`
           : provider?.protocol === "chatgpt"
             ? `${alias}.kind = 'chatgpt' AND (${alias}.secret IS NOT NULL OR ${alias}.access_token IS NOT NULL)`
           : provider?.protocol === "antigravity"
@@ -335,7 +497,8 @@ export const credentialService = {
                   ? `${alias}.kind = 'api_key' AND ${alias}.secret IS NOT NULL`
                 : provider?.protocol === "capy"
                   ? `${alias}.kind = 'capy' AND ${alias}.secret IS NOT NULL`
-                : `${alias}.kind = 'api_key' AND (${alias}.secret IS NOT NULL OR NOT EXISTS (SELECT 1 FROM provider_credentials configured WHERE configured.provider_id = ${alias}.provider_id AND configured.kind = 'api_key' AND configured.is_active = 1 AND configured.secret IS NOT NULL))`;
+                : `${alias}.kind = 'api_key' AND (${alias}.secret IS NOT NULL OR NOT EXISTS (SELECT 1 FROM provider_credentials configured WHERE configured.provider_id = ${alias}.provider_id AND configured.kind = 'api_key' AND configured.is_active = 1 AND configured.secret IS NOT NULL))`
+      }) AND ${budgetEligibility(alias)}`;
     if (mode === "fixed" && fixedId) {
       const raw = db
         .query(

@@ -449,6 +449,8 @@ export const providersPlugin = (app: Elysia) =>
           fingerprint_json: t.Optional(t.String()),
           fingerprint_id: t.Optional(t.String()),
           fingerprint_hash: t.Optional(t.String()),
+          budget_limit_usd: t.Optional(t.Union([t.Number({ minimum: 0 }), t.Null()])),
+          budget_period: t.Optional(t.Union([t.Literal("onetime"), t.Literal("monthly")])),
         }),
       },
     )
@@ -489,7 +491,21 @@ export const providersPlugin = (app: Elysia) =>
           ),
           secret: t.Optional(t.Union([t.String(), t.Null()])),
           is_active: t.Optional(t.Numeric()),
+          budget_limit_usd: t.Optional(t.Union([t.Number({ minimum: 0 }), t.Null()])),
+          budget_period: t.Optional(t.Union([t.Literal("onetime"), t.Literal("monthly")])),
+          reset_budget: t.Optional(t.Boolean()),
         }),
+      },
+    )
+    .post(
+      "/api/providers/:id/credentials/:credentialId/reset-budget",
+      ({ params: { id, credentialId }, set }) => {
+        const credential = credentialService.findById(credentialId);
+        if (!credential || credential.provider_id !== id) {
+          set.status = 404;
+          return { error: "Credential not found" };
+        }
+        return credentialService.resetBudget(credentialId);
       },
     )
     .delete(

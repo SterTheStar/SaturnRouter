@@ -131,6 +131,11 @@ export function initSchema(db: Database): void {
       expires_at INTEGER,
       fingerprint_json TEXT,
       quota_json TEXT,
+      budget_limit_usd REAL,
+      budget_period TEXT NOT NULL DEFAULT 'monthly',
+      budget_spent_usd REAL NOT NULL DEFAULT 0,
+      budget_period_start TEXT,
+      budget_exceeded_at TEXT,
       is_active INTEGER NOT NULL DEFAULT 1,
       last_used_at TEXT,
       last_error TEXT,
@@ -218,6 +223,7 @@ export function initSchema(db: Database): void {
       duration_ms       INTEGER NOT NULL DEFAULT 0,
       generation_duration_ms INTEGER NOT NULL DEFAULT 0,
       billing_type      TEXT NOT NULL DEFAULT 'pay_as_you_go',
+      credential_id     TEXT,
       created_at        TEXT NOT NULL DEFAULT (datetime('now')),
       FOREIGN KEY (provider_id) REFERENCES providers(id) ON DELETE CASCADE
     );
@@ -746,6 +752,26 @@ export function initSchema(db: Database): void {
       "quota_json",
       "ALTER TABLE provider_credentials ADD COLUMN quota_json TEXT",
     ],
+    [
+      "budget_limit_usd",
+      "ALTER TABLE provider_credentials ADD COLUMN budget_limit_usd REAL",
+    ],
+    [
+      "budget_period",
+      "ALTER TABLE provider_credentials ADD COLUMN budget_period TEXT NOT NULL DEFAULT 'monthly'",
+    ],
+    [
+      "budget_spent_usd",
+      "ALTER TABLE provider_credentials ADD COLUMN budget_spent_usd REAL NOT NULL DEFAULT 0",
+    ],
+    [
+      "budget_period_start",
+      "ALTER TABLE provider_credentials ADD COLUMN budget_period_start TEXT",
+    ],
+    [
+      "budget_exceeded_at",
+      "ALTER TABLE provider_credentials ADD COLUMN budget_exceeded_at TEXT",
+    ],
   ];
   for (const [name, sql] of credentialMigrations) {
     if (!credentialCols.find((c) => c.name === name)) db.exec(sql);
@@ -780,6 +806,10 @@ export function initSchema(db: Database): void {
     [
       "billing_type",
       "ALTER TABLE usage_log ADD COLUMN billing_type TEXT NOT NULL DEFAULT 'pay_as_you_go'",
+    ],
+    [
+      "credential_id",
+      "ALTER TABLE usage_log ADD COLUMN credential_id TEXT",
     ],
   ];
   for (const [name, sql] of usageMigrations)

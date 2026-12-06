@@ -223,6 +223,8 @@ export const providers = {
       refresh_token?: string;
       id_token?: string;
       account_id?: string;
+      budget_limit_usd?: number | null;
+      budget_period?: "onetime" | "monthly";
     },
   ) =>
     request<import("../types").ProviderCredential>(
@@ -232,11 +234,23 @@ export const providers = {
   updateCredential: (
     id: string,
     credentialId: string,
-    data: { label?: string; secret?: string; is_active?: number },
+    data: {
+      label?: string;
+      secret?: string;
+      is_active?: number;
+      budget_limit_usd?: number | null;
+      budget_period?: "onetime" | "monthly";
+      reset_budget?: boolean;
+    },
   ) =>
     request<import("../types").ProviderCredential>(
       `/api/providers/${id}/credentials/${credentialId}`,
       { method: "PUT", body: JSON.stringify(data) },
+    ),
+  resetCredentialBudget: (id: string, credentialId: string) =>
+    request<import("../types").ProviderCredential>(
+      `/api/providers/${id}/credentials/${credentialId}/reset-budget`,
+      { method: "POST" },
     ),
   removeCredential: (id: string, credentialId: string) =>
     request<{ success: boolean }>(

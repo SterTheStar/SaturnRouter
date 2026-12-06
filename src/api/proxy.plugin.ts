@@ -859,7 +859,7 @@ export const proxyPlugin = (app: Elysia) =>
               return proxyErrorBody(failure);
             }
             if (body.stream) return recordSseUsageResponse(rewriteResponsesStreamModel(upstream, body.model, abort), (promptTokens, completionTokens, durationMs, generationDurationMs, details) => {
-              const usage = usageService.record(provider.id, modelRecord.id, requestModel, promptTokens, completionTokens, durationMs, generationDurationMs, details);
+              const usage = usageService.record(provider.id, modelRecord.id, requestModel, promptTokens, completionTokens, durationMs, generationDurationMs, { ...details, credentialId: providerCredential.id });
               requestLogService.complete(requestLogId, { promptTokens, completionTokens, cacheRead: details?.cacheRead, cacheWrite: details?.cacheWrite, cost: usage.estimated_cost_usd, durationMs });
               credentialService.clearError(providerCredential.id);
               credentialService.clearCooldown(providerCredential.id);
@@ -872,7 +872,7 @@ export const proxyPlugin = (app: Elysia) =>
             const inputTokens = Number(result.usage?.input_tokens ?? 0);
             const outputTokens = Number(result.usage?.output_tokens ?? 0);
             const durationMs = Math.round(performance.now() - started);
-            const usage = usageService.record(provider.id, modelRecord.id, requestModel, inputTokens, outputTokens, durationMs, durationMs);
+            const usage = usageService.record(provider.id, modelRecord.id, requestModel, inputTokens, outputTokens, durationMs, durationMs, { credentialId: providerCredential.id });
             requestLogService.complete(requestLogId, { promptTokens: inputTokens, completionTokens: outputTokens, cost: usage.estimated_cost_usd, durationMs });
             credentialService.clearError(providerCredential.id);
             credentialService.clearCooldown(providerCredential.id);
@@ -1423,7 +1423,7 @@ export const proxyPlugin = (app: Elysia) =>
               if (body.stream) {
                 const chatStream = fixThinkTagStream(convertStream("responses", "chat_completions", upstream, parsed.modelId, () => undefined));
                 return recordSseUsageResponse(chatStream, (promptTokens, completionTokens, durationMs, generationDurationMs, details) => {
-                  const usage = usageService.record(provider.id, modelRecord?.id ?? parsed.modelId, parsed.modelId, promptTokens, completionTokens, durationMs, generationDurationMs, details);
+                  const usage = usageService.record(provider.id, modelRecord?.id ?? parsed.modelId, parsed.modelId, promptTokens, completionTokens, durationMs, generationDurationMs, { ...details, credentialId });
                   requestLogService.complete(requestLogId, { promptTokens, completionTokens, cacheRead: details?.cacheRead, cacheWrite: details?.cacheWrite, cost: usage.estimated_cost_usd, durationMs });
                   credentialService.clearError(credentialId);
                   credentialService.clearCooldown(credentialId);
@@ -1436,7 +1436,7 @@ export const proxyPlugin = (app: Elysia) =>
               const completion = convertResponse("responses", "chat_completions", await upstream.json());
               const durationMs = Math.round(performance.now() - start);
               const details = tokenDetails(completion.usage);
-              const usage = usageService.record(provider.id, modelRecord?.id ?? parsed.modelId, parsed.modelId, completion.usage?.prompt_tokens ?? 0, completion.usage?.completion_tokens ?? 0, durationMs, durationMs, details);
+              const usage = usageService.record(provider.id, modelRecord?.id ?? parsed.modelId, parsed.modelId, completion.usage?.prompt_tokens ?? 0, completion.usage?.completion_tokens ?? 0, durationMs, durationMs, { ...details, credentialId });
               requestLogService.complete(requestLogId, { promptTokens: completion.usage?.prompt_tokens, completionTokens: completion.usage?.completion_tokens, cacheRead: details.cacheRead, cacheWrite: details.cacheWrite, cost: usage.estimated_cost_usd, durationMs });
               credentialService.clearError(credentialId);
               credentialService.clearCooldown(credentialId);
@@ -1475,7 +1475,7 @@ export const proxyPlugin = (app: Elysia) =>
                 tokenDetails,
                 signal: request.signal,
                 onComplete: ({ promptTokens, completionTokens, cacheRead, cacheWrite, durationMs, generationDurationMs }) => {
-                  const usage = usageService.record(provider.id, modelRecord.id, parsed.modelId, promptTokens, completionTokens, durationMs, generationDurationMs, { cacheRead, cacheWrite });
+                  const usage = usageService.record(provider.id, modelRecord.id, parsed.modelId, promptTokens, completionTokens, durationMs, generationDurationMs, { cacheRead, cacheWrite, credentialId });
                   requestLogService.complete(requestLogId, { promptTokens, completionTokens, cacheRead, cacheWrite, cost: usage.estimated_cost_usd, durationMs });
                   credentialService.clearError(credentialId);
                   credentialService.clearCooldown(credentialId);
@@ -1518,7 +1518,7 @@ export const proxyPlugin = (app: Elysia) =>
               const completion = await createOpenAIClient({ ...provider, api_key: credential.secret ?? "" }, credential.secret ?? "", (headers["x-opencode-session"] ?? headers["x-session-id"])).chat.completions.create(payload, { signal: request.signal });
               const durationMs = Math.round(performance.now() - start);
               const details = tokenDetails(completion.usage);
-              const usage = usageService.record(provider.id, modelRecord.id, parsed.modelId, completion.usage?.prompt_tokens ?? 0, completion.usage?.completion_tokens ?? 0, durationMs, durationMs, details);
+              const usage = usageService.record(provider.id, modelRecord.id, parsed.modelId, completion.usage?.prompt_tokens ?? 0, completion.usage?.completion_tokens ?? 0, durationMs, durationMs, { ...details, credentialId });
               requestLogService.complete(requestLogId, { promptTokens: completion.usage?.prompt_tokens, completionTokens: completion.usage?.completion_tokens, cacheRead: details.cacheRead, cacheWrite: details.cacheWrite, cost: usage.estimated_cost_usd, durationMs });
               credentialService.clearError(credentialId);
               credentialService.clearCooldown(credentialId);
@@ -1583,7 +1583,7 @@ export const proxyPlugin = (app: Elysia) =>
                       completionTokens,
                       durationMs,
                       durationMs,
-                      details,
+                      { ...details, credentialId: credential.id },
                     );
                     requestLogService.complete(requestLogId, {
                       promptTokens,
@@ -1614,7 +1614,7 @@ export const proxyPlugin = (app: Elysia) =>
                 completion.usage?.output_tokens ?? 0,
                 durationMs,
                 undefined,
-                details,
+                { ...details, credentialId: credential.id },
               );
               requestLogService.complete(requestLogId, {
                 promptTokens: completion.usage?.input_tokens,
@@ -2872,6 +2872,7 @@ export const proxyPlugin = (app: Elysia) =>
                 provider.id,
                 parsed.modelId,
               );
+              const details = tokenDetails(completion.usage);
               const usage = usageService.record(
                 provider.id,
                 modelRecord?.id ?? parsed.modelId,
@@ -2880,9 +2881,8 @@ export const proxyPlugin = (app: Elysia) =>
                 completion.usage?.completion_tokens ?? 0,
                 durationMs,
                 durationMs,
-                tokenDetails(completion.usage),
+                { ...details, credentialId: credential.id },
               );
-              const details = tokenDetails(completion.usage);
               requestLogService.complete(requestLogId, {
                 promptTokens: completion.usage?.prompt_tokens,
                 completionTokens: completion.usage?.completion_tokens,

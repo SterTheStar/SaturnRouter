@@ -205,6 +205,11 @@ export default function ProviderDetailPage({
   const [editingCredentialIds, setEditingCredentialIds] = useState<Record<string, boolean>>({});
   const [credentialDraftLabels, setCredentialDraftLabels] = useState<Record<string, string>>({});
   const [credentialDraftSecrets, setCredentialDraftSecrets] = useState<Record<string, string>>({});
+  const [credentialDraftBudgets, setCredentialDraftBudgets] = useState<Record<string, string>>({});
+  const [credentialDraftPeriods, setCredentialDraftPeriods] = useState<Record<string, "onetime" | "monthly">>({});
+  const [newKeyBudgetLimit, setNewKeyBudgetLimit] = useState("");
+  const [newKeyBudgetPeriod, setNewKeyBudgetPeriod] = useState<"onetime" | "monthly">("monthly");
+  const [resettingBudgetId, setResettingBudgetId] = useState<string | null>(null);
   const [credentialSavingId, setCredentialSavingId] = useState<string | null>(null);
   const [openfreeApiKey, setOpenfreeApiKey] = useState("");
   const [savingOpenfreeApiKey, setSavingOpenfreeApiKey] = useState(false);
@@ -223,10 +228,22 @@ export default function ProviderDetailPage({
   const oauthPollRef = useRef<number | null>(null);
   const oauthFinishedRef = useRef(false);
 
+  const isStandardApi =
+    provider?.protocol === "openai" ||
+    provider?.protocol === "openai-responses" ||
+    provider?.protocol === "anthropic";
+
   const routableCredentials = useMemo(
     () =>
       credentials.filter((credential) => {
         if (!credential.is_active) return false;
+        if (
+          credential.budget_limit_usd != null &&
+          (credential.budget_exceeded_at != null ||
+            (credential.budget_spent_usd ?? 0) >= credential.budget_limit_usd)
+        ) {
+          return false;
+        }
         if (credential.kind === "perch" || credential.kind === "claude-agent" || credential.kind === "gemini-web") return true;
         if (credential.kind === "api_key" || credential.kind === "chatgpt" || credential.kind === "freebuff" || credential.kind === "qwen" || credential.kind === "atomesus" || credential.kind === "conol" || credential.kind === "junie" || credential.kind === "capy")
           return Boolean(credential.masked_secret);
@@ -639,6 +656,16 @@ export default function ProviderDetailPage({
       setError("Key label and value are required.");
       return;
     }
+    const budgetRaw = newKeyBudgetLimit.trim();
+    let budgetLimit: number | null = null;
+    if (isStandardApi && budgetRaw !== "") {
+      const parsedBudget = Number(budgetRaw);
+      if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
+        setError("Budget limit must be a non-negative dollar amount.");
+        return;
+      }
+      budgetLimit = parsedBudget;
+    }
     setAddingKey(true);
     setError(null);
     try {
@@ -646,9 +673,14 @@ export default function ProviderDetailPage({
         label,
         kind: "api_key",
         secret,
+        ...(isStandardApi && budgetLimit !== null
+          ? { budget_limit_usd: budgetLimit, budget_period: newKeyBudgetPeriod }
+          : {}),
       });
       if (newKeyLabelRef.current) newKeyLabelRef.current.value = "";
       if (newKeySecretRef.current) newKeySecretRef.current.value = "";
+      setNewKeyBudgetLimit("");
+      setNewKeyBudgetPeriod("monthly");
       setShowAddKey(false);
       setSuccess("API key added.");
       invalidateModels(providerId);
@@ -783,6 +815,15 @@ export default function ProviderDetailPage({
   const beginCredentialEdit = (credential: ProviderCredential) => {
     setCredentialDraftLabels((current) => ({ ...current, [credential.id]: credential.label }));
     setCredentialDraftSecrets((current) => ({ ...current, [credential.id]: "" }));
+    setCredentialDraftBudgets((current) => ({
+      ...current,
+      [credential.id]:
+        credential.budget_limit_usd != null ? String(credential.budget_limit_usd) : "",
+    }));
+    setCredentialDraftPeriods((current) => ({
+      ...current,
+      [credential.id]: credential.budget_period ?? "monthly",
+    }));
     setEditingCredentialIds((current) => ({ ...current, [credential.id]: true }));
   };
 
@@ -790,6 +831,8 @@ export default function ProviderDetailPage({
     setEditingCredentialIds((current) => ({ ...current, [credential.id]: false }));
     setCredentialDraftLabels((current) => { const next = { ...current }; delete next[credential.id]; return next; });
     setCredentialDraftSecrets((current) => { const next = { ...current }; delete next[credential.id]; return next; });
+    setCredentialDraftBudgets((current) => { const next = { ...current }; delete next[credential.id]; return next; });
+    setCredentialDraftPeriods((current) => { const next = { ...current }; delete next[credential.id]; return next; });
   };
 
   const saveCredential = async (credential: ProviderCredential) => {
@@ -799,11 +842,32 @@ export default function ProviderDetailPage({
       notifyError("Could not update credential", "Credential label is required.");
       return;
     }
+    let budgetPayload: { budget_limit_usd?: number | null; budget_period?: "onetime" | "monthly" } = {};
+    if (isStandardApi && credential.kind === "api_key") {
+      const budgetRaw = (credentialDraftBudgets[credential.id] ?? "").trim();
+      if (budgetRaw === "") {
+        budgetPayload = {
+          budget_limit_usd: null,
+          budget_period: credentialDraftPeriods[credential.id] ?? credential.budget_period ?? "monthly",
+        };
+      } else {
+        const parsedBudget = Number(budgetRaw);
+        if (!Number.isFinite(parsedBudget) || parsedBudget < 0) {
+          notifyError("Could not update credential", "Budget limit must be a non-negative dollar amount.");
+          return;
+        }
+        budgetPayload = {
+          budget_limit_usd: parsedBudget,
+          budget_period: credentialDraftPeriods[credential.id] ?? credential.budget_period ?? "monthly",
+        };
+      }
+    }
     setCredentialSavingId(credential.id);
     try {
       await providers.updateCredential(providerId, credential.id, {
         label,
         ...(secret ? { secret } : {}),
+        ...budgetPayload,
       });
       cancelCredentialEdit(credential);
       invalidateModels(providerId);
@@ -815,6 +879,22 @@ export default function ProviderDetailPage({
       notifyError("Could not update credential", e.message);
     } finally {
       setCredentialSavingId(null);
+    }
+  };
+
+  const resetCredentialBudget = async (credential: ProviderCredential) => {
+    setResettingBudgetId(credential.id);
+    try {
+      await providers.resetCredentialBudget(providerId, credential.id);
+      invalidateModels(providerId);
+      invalidateProviders(providerId);
+      await load();
+      notifySuccess("Credential spend reset");
+    } catch (e: any) {
+      setError(e.message);
+      notifyError("Could not reset credential spend", e.message);
+    } finally {
+      setResettingBudgetId(null);
     }
   };
 
@@ -873,37 +953,160 @@ export default function ProviderDetailPage({
     }
   };
 
+  const formatBudgetUsd = (value: number) =>
+    value > 0 && value < 0.01 ? value.toFixed(4) : value.toFixed(2);
+
   const renderCredentialRow = (credential: ProviderCredential, secretLabel: string) => {
     const revealed = revealedKeys[credential.id];
     const editing = editingCredentialIds[credential.id] === true;
     const draftSecret = credentialDraftSecrets[credential.id] ?? "";
     const saving = credentialSavingId === credential.id;
+    const resetting = resettingBudgetId === credential.id;
     const isCookieCredential = credential.kind === "chatgpt" || credential.kind === "conol";
     const displayedSecret = isCookieCredential
       ? (credential.kind === "conol" ? `Account ${credential.account_id ?? "configured"} · Cookie hidden` : "Cookie hidden")
       : (revealed ?? credential.masked_secret ?? secretLabel);
+    const showBudgetControls = isStandardApi && credential.kind === "api_key";
+    const budgetLimit = credential.budget_limit_usd ?? null;
+    const budgetSpent = Number(credential.budget_spent_usd ?? 0);
+    const budgetPeriod = credential.budget_period ?? "monthly";
+    const budgetExceeded =
+      budgetLimit !== null && (credential.budget_exceeded_at != null || budgetSpent >= budgetLimit);
+    const budgetPct =
+      budgetLimit !== null && budgetLimit > 0 ? Math.min(100, (budgetSpent / budgetLimit) * 100) : budgetExceeded ? 100 : 0;
+
     return (
-      <div key={credential.id} className="grid min-w-0 items-center gap-2 border-b border-border py-2 last:border-b-0 md:grid-cols-[minmax(0,1fr)_auto]">
-        <div className="grid min-w-0 overflow-hidden rounded-lg border border-border bg-background md:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1.8fr)]">
-          <div className="min-w-0 border-b border-border md:border-b-0 md:border-r">
-            <Input value={editing ? (credentialDraftLabels[credential.id] ?? credential.label) : credential.label} readOnly={!editing} onChange={(event) => setCredentialDraftLabels((current) => ({ ...current, [credential.id]: event.target.value }))} aria-label={`${credential.label} label`} placeholder="Label" className="h-9 min-w-0 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0" />
-          </div>
-          <div className="relative min-w-0">
-            <Input value={isCookieCredential ? displayedSecret : (editing ? draftSecret : displayedSecret)} placeholder={editing && !isCookieCredential ? "Leave blank to keep current secret" : undefined} readOnly={!editing || isCookieCredential} type={editing && !isCookieCredential ? "password" : "text"} aria-label={`${credential.label} ${isCookieCredential ? "cookie status" : "secret"}`} className="h-9 min-w-0 rounded-none border-0 bg-transparent pr-20 font-mono shadow-none focus-visible:ring-0" onChange={(event) => setCredentialDraftSecrets((current) => ({ ...current, [credential.id]: event.target.value }))} />
-            <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
-              {!isCookieCredential && <><Button variant="ghost" size="icon" className="size-8" onClick={() => toggleApiKeyVisibility(credential)} disabled={loadingSecretId === credential.id} title={revealed === undefined ? `Reveal ${secretLabel}` : `Hide ${secretLabel}`} aria-label={revealed === undefined ? `Reveal ${credential.label}` : `Hide ${credential.label}`}>{revealed === undefined ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button>
-              <Button variant="ghost" size="icon" className="size-8" onClick={() => copyCredentialSecret(credential)} disabled={loadingSecretId === credential.id} title={`Copy ${secretLabel}`} aria-label={`Copy ${credential.label}`}><Copy className="size-4" /></Button></>}
-              <Switch checked={credential.is_active === 1} onCheckedChange={() => toggleCredentialActive(credential)} aria-label={`${credential.label} active`} />
+      <div key={credential.id} className="space-y-2 border-b border-border py-2.5 last:border-b-0">
+        <div className="grid min-w-0 items-center gap-2 md:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="grid min-w-0 overflow-hidden rounded-lg border border-border bg-background md:grid-cols-[minmax(8rem,0.65fr)_minmax(0,1.8fr)]">
+            <div className="min-w-0 border-b border-border md:border-b-0 md:border-r">
+              <Input value={editing ? (credentialDraftLabels[credential.id] ?? credential.label) : credential.label} readOnly={!editing} onChange={(event) => setCredentialDraftLabels((current) => ({ ...current, [credential.id]: event.target.value }))} aria-label={`${credential.label} label`} placeholder="Label" className="h-9 min-w-0 rounded-none border-0 bg-transparent shadow-none focus-visible:ring-0" />
+            </div>
+            <div className="relative min-w-0">
+              <Input value={isCookieCredential ? displayedSecret : (editing ? draftSecret : displayedSecret)} placeholder={editing && !isCookieCredential ? "Leave blank to keep current secret" : undefined} readOnly={!editing || isCookieCredential} type={editing && !isCookieCredential ? "password" : "text"} aria-label={`${credential.label} ${isCookieCredential ? "cookie status" : "secret"}`} className="h-9 min-w-0 rounded-none border-0 bg-transparent pr-20 font-mono shadow-none focus-visible:ring-0" onChange={(event) => setCredentialDraftSecrets((current) => ({ ...current, [credential.id]: event.target.value }))} />
+              <div className="absolute right-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5">
+                {!isCookieCredential && <><Button variant="ghost" size="icon" className="size-8" onClick={() => toggleApiKeyVisibility(credential)} disabled={loadingSecretId === credential.id} title={revealed === undefined ? `Reveal ${secretLabel}` : `Hide ${secretLabel}`} aria-label={revealed === undefined ? `Reveal ${credential.label}` : `Hide ${credential.label}`}>{revealed === undefined ? <Eye className="size-4" /> : <EyeOff className="size-4" />}</Button>
+                <Button variant="ghost" size="icon" className="size-8" onClick={() => copyCredentialSecret(credential)} disabled={loadingSecretId === credential.id} title={`Copy ${secretLabel}`} aria-label={`Copy ${credential.label}`}><Copy className="size-4" /></Button></>}
+                <Switch checked={credential.is_active === 1} onCheckedChange={() => toggleCredentialActive(credential)} aria-label={`${credential.label} active`} />
+              </div>
             </div>
           </div>
+          <div className="flex items-center justify-end gap-2">
+            {editing ? <>
+              <Button variant="outline" size="sm" onClick={() => cancelCredentialEdit(credential)} disabled={saving}>Cancel</Button>
+              <Button size="sm" onClick={() => saveCredential(credential)} disabled={saving}>{saving ? <LoaderCircle className="size-4 animate-spin" /> : <Check className="size-4" />}<span className="sr-only sm:not-sr-only">Save</span></Button>
+            </> : <Button variant="outline" size="icon" className="size-9" onClick={() => beginCredentialEdit(credential)} title={`Edit ${credential.label}`} aria-label={`Edit ${credential.label}`}><Pencil className="size-4" /></Button>}
+            <Button variant="destructive" size="icon" className="size-9" onClick={() => removeApiKey(credential.id)} title={`Remove ${secretLabel}`} aria-label={`Remove ${credential.label}`}><Trash2 className="size-4" /></Button>
+          </div>
         </div>
-        <div className="flex items-center justify-end gap-2">
-          {editing ? <>
-            <Button variant="outline" size="sm" onClick={() => cancelCredentialEdit(credential)} disabled={saving}>Cancel</Button>
-            <Button size="sm" onClick={() => saveCredential(credential)} disabled={saving}>{saving ? <LoaderCircle className="size-4 animate-spin" /> : <Check className="size-4" />}<span className="sr-only sm:not-sr-only">Save</span></Button>
-          </> : <Button variant="outline" size="icon" className="size-9" onClick={() => beginCredentialEdit(credential)} title={`Edit ${credential.label}`} aria-label={`Edit ${credential.label}`}><Pencil className="size-4" /></Button>}
-          <Button variant="destructive" size="icon" className="size-9" onClick={() => removeApiKey(credential.id)} title={`Remove ${secretLabel}`} aria-label={`Remove ${credential.label}`}><Trash2 className="size-4" /></Button>
-        </div>
+        {showBudgetControls && editing && (
+          <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border/80 bg-background/60 p-2.5 text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="text-tertiary">Limit (USD)</span>
+              <div className="relative">
+                <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tertiary">$</span>
+                <Input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={credentialDraftBudgets[credential.id] ?? ""}
+                  onChange={(event) =>
+                    setCredentialDraftBudgets((current) => ({
+                      ...current,
+                      [credential.id]: event.target.value,
+                    }))
+                  }
+                  placeholder="Unlimited"
+                  aria-label={`${credential.label} budget limit USD`}
+                  className="h-8 w-32 pl-6 font-mono text-xs"
+                />
+              </div>
+            </div>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" />}
+              >
+                {(credentialDraftPeriods[credential.id] ?? budgetPeriod) === "onetime"
+                  ? "One-time"
+                  : "Monthly"}
+                <ChevronDown className="size-3.5 text-tertiary" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <DropdownMenuRadioGroup
+                  value={credentialDraftPeriods[credential.id] ?? budgetPeriod}
+                  onValueChange={(value) =>
+                    setCredentialDraftPeriods((current) => ({
+                      ...current,
+                      [credential.id]: value as "onetime" | "monthly",
+                    }))
+                  }
+                >
+                  <DropdownMenuRadioItem value="monthly">Monthly (resets 1st of month)</DropdownMenuRadioItem>
+                  <DropdownMenuRadioItem value="onetime">One-time (until changed/reset)</DropdownMenuRadioItem>
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {budgetSpent > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 gap-1.5 text-xs"
+                onClick={() => resetCredentialBudget(credential)}
+                disabled={resetting}
+              >
+                {resetting ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+                Reset spent (${formatBudgetUsd(budgetSpent)})
+              </Button>
+            )}
+          </div>
+        )}
+        {showBudgetControls && !editing && budgetLimit !== null && (
+          <div className="space-y-1.5 rounded-lg border border-border/60 bg-background/40 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-foreground">
+                  ${formatBudgetUsd(budgetSpent)} / ${formatBudgetUsd(budgetLimit)}
+                </span>
+                <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">
+                  {budgetPeriod === "onetime" ? "One-time" : "Monthly"}
+                </Badge>
+                {budgetExceeded && (
+                  <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
+                    Limit reached · Invalid
+                  </Badge>
+                )}
+              </div>
+              {budgetSpent > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 gap-1 px-2 text-xs text-tertiary hover:text-foreground"
+                  onClick={() => resetCredentialBudget(credential)}
+                  disabled={resetting}
+                  title="Reset spent counter and re-enable credential"
+                >
+                  {resetting ? <LoaderCircle className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
+                  Reset
+                </Button>
+              )}
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+              <div
+                className={cn(
+                  "h-full transition-all",
+                  budgetExceeded
+                    ? "bg-destructive"
+                    : budgetPct >= 80
+                      ? "bg-amber-500"
+                      : "bg-primary",
+                )}
+                style={{ width: `${budgetPct}%` }}
+              />
+            </div>
+          </div>
+        )}
       </div>
     );
   };
@@ -1317,23 +1520,60 @@ export default function ProviderDetailPage({
                 )}
               </div>
               {showAddKey && (
-                <div className="grid gap-2 rounded-lg border border-dashed border-border bg-background/60 p-3 md:grid-cols-[1fr_1.5fr_auto]">
-                  <Input ref={newKeyLabelRef} placeholder="Key label" />
-                  <Input
-                    ref={newKeySecretRef}
-                    type="password"
-                    placeholder="sk-..."
-                  />
-                  <Button onClick={addApiKey} disabled={addingKey}>
-                    {addingKey ? (
-                      <LoaderCircle className="size-4 animate-spin" />
-                    ) : (
-                      <>
-                        <Add className="size-4" />
-                        Add key
-                      </>
-                    )}
-                  </Button>
+                <div className="space-y-2 rounded-lg border border-dashed border-border bg-background/60 p-3">
+                  <div className="grid gap-2 md:grid-cols-[1fr_1.5fr_auto]">
+                    <Input ref={newKeyLabelRef} placeholder="Key label" />
+                    <Input
+                      ref={newKeySecretRef}
+                      type="password"
+                      placeholder="sk-..."
+                    />
+                    <Button onClick={addApiKey} disabled={addingKey}>
+                      {addingKey ? (
+                        <LoaderCircle className="size-4 animate-spin" />
+                      ) : (
+                        <>
+                          <Add className="size-4" />
+                          Add key
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                  {isStandardApi && (
+                    <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-2 text-xs">
+                      <span className="text-tertiary">Optional spend limit (USD):</span>
+                      <div className="relative">
+                        <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-tertiary">$</span>
+                        <Input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={newKeyBudgetLimit}
+                          onChange={(event) => setNewKeyBudgetLimit(event.target.value)}
+                          placeholder="Unlimited"
+                          aria-label="New key budget limit USD"
+                          className="h-8 w-32 pl-6 font-mono text-xs"
+                        />
+                      </div>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={<Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" />}
+                        >
+                          {newKeyBudgetPeriod === "onetime" ? "One-time" : "Monthly"}
+                          <ChevronDown className="size-3.5 text-tertiary" />
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent>
+                          <DropdownMenuRadioGroup
+                            value={newKeyBudgetPeriod}
+                            onValueChange={(value) => setNewKeyBudgetPeriod(value as "onetime" | "monthly")}
+                          >
+                            <DropdownMenuRadioItem value="monthly">Monthly (resets 1st of month)</DropdownMenuRadioItem>
+                            <DropdownMenuRadioItem value="onetime">One-time (until changed/reset)</DropdownMenuRadioItem>
+                          </DropdownMenuRadioGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

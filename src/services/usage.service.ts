@@ -1,5 +1,6 @@
 import { getDb } from "../db/connection";
 import { getLiteLLMPricing } from "./litellm-pricing";
+import { credentialService } from "./credential.service";
 import { defaultBillingTypeForProvider, type ProviderBillingType } from "./provider.service";
 import type { ModelBillingType } from "./model.service";
 
@@ -98,7 +99,7 @@ export const usageService = {
     tokensCompletion: number,
     durationMs: number,
     generationDurationMs = durationMs,
-    details: { cacheRead?: number; cacheWrite?: number } = {},
+    details: { cacheRead?: number; cacheWrite?: number; credentialId?: string } = {},
   ): UsageLog {
     const db = getDb();
     const id = crypto.randomUUID();
@@ -154,7 +155,7 @@ export const usageService = {
     }
 
     db.query(
-      `INSERT INTO usage_log (id, provider_id, model_id, model_name, tokens_prompt, tokens_completion, tokens_cache_read, tokens_cache_write, tokens_total, estimated_cost_usd, duration_ms, generation_duration_ms, billing_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO usage_log (id, provider_id, model_id, model_name, tokens_prompt, tokens_completion, tokens_cache_read, tokens_cache_write, tokens_total, estimated_cost_usd, duration_ms, generation_duration_ms, billing_type, credential_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(
       id,
       providerId,
@@ -169,7 +170,11 @@ export const usageService = {
       durationMs,
       generationDurationMs,
       effectiveBilling,
+      details.credentialId ?? null,
     );
+    if (details.credentialId) {
+      credentialService.recordSpend(details.credentialId, estimatedCost);
+    }
     return db.query("SELECT * FROM usage_log WHERE id = ?").get(id) as UsageLog;
   },
 

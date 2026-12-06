@@ -22,6 +22,10 @@ export function isOpenAICompatibleProtocol(protocol: ProviderProtocol | string):
   return protocol === "openai" || protocol === "openai-responses";
 }
 
+export function isStandardApiProtocol(protocol: ProviderProtocol | string): boolean {
+  return protocol === "openai" || protocol === "openai-responses" || protocol === "anthropic";
+}
+
 export const openCodeProviderIds = new Set(["opencode", "opencodezen", "opencodezengo"]);
 
 export function isOpenCodeProvider(name: string): boolean {

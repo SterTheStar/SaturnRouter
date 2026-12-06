@@ -34,6 +34,11 @@ export interface ProviderCredential {
   email?: string | null;
   project_id?: string | null;
   masked_secret: string | null;
+  budget_limit_usd?: number | null;
+  budget_period?: "onetime" | "monthly";
+  budget_spent_usd?: number;
+  budget_period_start?: string | null;
+  budget_exceeded_at?: string | null;
   is_active: number;
   last_used_at: string | null;
   last_error: string | null;
