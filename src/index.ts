@@ -6,6 +6,7 @@ import { config } from "./config";
 import { getDb } from "./db/connection";
 import { localModelsPlugin } from "./api/local-models.plugin";
 import { mcpSettingsPlugin } from "./api/mcp-settings.plugin";
+import { usageLimitsPlugin } from "./api/usage-limits.plugin";
 import { createMcpHandler, isMcpInternalRequest } from "./mcp/server";
 import { logger, requestHooks } from "./logger";
 import {
@@ -139,6 +140,7 @@ const protectedApp = new Elysia()
   .use(keysPlugin)
   .use(settingsPlugin)
   .use(mcpSettingsPlugin)
+  .use(usageLimitsPlugin)
   .use(statsPlugin)
   .use(requestLogsPlugin)
   .use(antigravityUsagePlugin)

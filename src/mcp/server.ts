@@ -99,7 +99,13 @@ export function createMcpHandler(app: AnyElysia) {
       internalRequests.add(internal);
       try {
         const response = await app.handle(internal);
-        if (!response.ok) return toolResult({ error: "Operation failed", status: response.status }, true);
+        if (!response.ok) {
+          if (name === "codex_quota" || name === "codex_reset_credits") {
+            const failure = await response.json().catch(() => null);
+            if (failure?.code) return toolResult({ ...failure, status: response.status }, true);
+          }
+          return toolResult({ error: "Operation failed", status: response.status }, true);
+        }
         let result = await response.json();
         if (options?.paginate && Array.isArray(result)) {
           const offset = Number.isSafeInteger(args.offset) && Number(args.offset) >= 0 ? Number(args.offset) : 0;

@@ -56,6 +56,7 @@ export const operations: readonly Operation[] = [
   ["caveman_set_level", "POST", "/api/caveman/level", "Configure the Caveman plugin level."],
   ["api_keys_list", "GET", "/api/keys", "List gateway API key metadata, without revealing keys.", { paginate: true }],
   ["api_key_revoke", "DELETE", "/api/keys/:id", "Revoke a gateway API key."],
+  ["usage_limits_accounts", "GET", "/api/usage-limits/accounts", "Read Codex and Antigravity quota for each configured account. Start here for a complete report. Each item has its own credential ID, quota windows or error. Follow next_offset using query.offset.", { query: true }],
   ["antigravity_quota", "GET", "/api/antigravity/usage", "Read upstream Antigravity quota, remaining capacity and scheduled resets by model or quota bucket. Pass query.credential_id from credentials_list.", { query: true }],
   ["codex_quota", "GET", "/api/codex/usage", "Read upstream Codex rate-limit windows, usage percentages, reset timestamps and reported credit balance. Pass query.credential_id from credentials_list.", { query: true }],
   ["codex_reset_credits", "GET", "/api/codex/reset-credits", "Check available Codex reset credits without consuming them. Pass query.credential_id from credentials_list.", { query: true }],

@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { codexAuthService } from "./codex-auth.service";
+import { credentialService } from "../../services/credential.service";
 import { logger } from "../../logger";
 import { extractSseData, SSE_DONE } from "../../services/sse";
 
@@ -55,6 +56,58 @@ type CodexCredentials = {
   account_id?: string | null;
 };
 
+const quotaRefreshes = new Map<string, Promise<void>>();
+
+export class CodexQuotaError extends Error {
+  constructor(readonly code: string, message: string, readonly upstreamStatus?: number) {
+    super(message);
+  }
+}
+
+async function refreshQuotaCredential(id: string, previousToken?: string | null) {
+  let pending = quotaRefreshes.get(id);
+  if (!pending) {
+    pending = (async () => {
+      const current = credentialService.findById(id);
+      if (!current || current.kind !== "codex") {
+        throw new CodexQuotaError("account_not_found", "Codex credential not found");
+      }
+      if (!current.access_token || current.access_token === previousToken) {
+        if (!current.refresh_token) {
+          throw new CodexQuotaError("reconnect_required", "Reconnect this Codex account to read its quota");
+        }
+        try {
+          await codexAuthService.refresh(id);
+        } catch {
+          throw new CodexQuotaError("refresh_failed", "Could not refresh this Codex account");
+        }
+      }
+    })().finally(() => quotaRefreshes.delete(id));
+    quotaRefreshes.set(id, pending);
+  }
+  await pending;
+  return codexAuthService.ensureCredential(id);
+}
+
+async function fetchCodexQuota(url: string, credentials?: CodexCredentials & { id?: string }) {
+  const selected = credentials?.access_token
+    ? requiredCredentials(credentials)
+    : credentials?.id
+      ? await refreshQuotaCredential(credentials.id)
+      : {
+          access_token: await codexAuthService.accessToken(),
+          account_id: await codexAuthService.accountId(),
+        };
+  const request = (account: CodexCredentials) => fetch(url, {
+    headers: codexHeaders(account.access_token!, account.account_id ?? null),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const response = await request(selected);
+  if (response.status !== 401 || !credentials?.id) return response;
+  await response.body?.cancel();
+  return request(await refreshQuotaCredential(credentials.id, selected.access_token));
+}
+
 function requiredCredentials(credentials?: CodexCredentials) {
   if (!credentials?.access_token)
     throw new Error("Codex account is not authenticated");
@@ -64,47 +117,25 @@ function requiredCredentials(credentials?: CodexCredentials) {
 export async function codexUsage(
   credentials?: CodexCredentials & { id?: string },
 ): Promise<CodexUsage> {
-  const selected = credentials?.access_token
-    ? requiredCredentials(credentials)
-    : credentials?.id
-      ? await codexAuthService.ensureCredential(credentials.id)
-      : {
-        access_token: await codexAuthService.accessToken(),
-        account_id: await codexAuthService.accountId(),
-      };
-  const response = await fetch(CODEX_USAGE_URL, {
-    headers: codexHeaders(selected.access_token!, selected.account_id ?? null),
-  });
+  const response = await fetchCodexQuota(CODEX_USAGE_URL, credentials);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new CodexQuotaError("upstream_error", "Codex rejected the quota request", response.status);
+  }
   const data = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(
-      data?.detail ||
-        data?.message ||
-        `Codex usage request failed (${response.status})`,
-    );
+  if (!data || typeof data !== "object" || Array.isArray(data)) {
+    throw new Error("Codex returned an invalid quota response");
+  }
   return data as CodexUsage;
 }
 
 export async function codexResetCredits(credentials?: CodexCredentials & { id?: string }) {
-  const selected = credentials?.access_token
-    ? requiredCredentials(credentials)
-    : credentials?.id
-      ? await codexAuthService.ensureCredential(credentials.id)
-      : {
-        access_token: await codexAuthService.accessToken(),
-        account_id: await codexAuthService.accountId(),
-      };
-  const response = await fetch(CODEX_RESET_CREDITS_URL, {
-    headers: codexHeaders(selected.access_token!, selected.account_id ?? null),
-  });
-  const data = await response.json().catch(() => null);
-  if (!response.ok)
-    throw new Error(
-      data?.detail ||
-        data?.message ||
-        `Codex reset credits request failed (${response.status})`,
-    );
-  return data;
+  const response = await fetchCodexQuota(CODEX_RESET_CREDITS_URL, credentials);
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new CodexQuotaError("upstream_error", "Codex rejected the reset-credit request", response.status);
+  }
+  return response.json();
 }
 
 export async function codexConsumeResetCredit(

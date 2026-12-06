@@ -1,5 +1,6 @@
 export { codexAuthService, CODEX_CALLBACK_HTML } from "./codex-auth.service";
 export {
+  CodexQuotaError,
   codexConsumeResetCredit,
   codexModels,
   codexResetCredits,

@@ -211,8 +211,9 @@ export const codexAuthService = {
       : null;
     if (credentialId && (!credential || credential.kind !== "codex"))
       throw new Error("Codex credential not found");
-    const refreshToken = credential?.refresh_token ??
-      (await this.read())?.tokens?.refresh_token;
+    const refreshToken = credential
+      ? credential.refresh_token
+      : (await this.read())?.tokens?.refresh_token;
     if (!refreshToken) throw new Error("No Codex refresh token found");
     const body = new URLSearchParams({
       client_id: CLIENT_ID,
@@ -265,7 +266,7 @@ export const codexAuthService = {
 
   /**
    * Resolve the access token + account id for one stored credential,
-   * refreshing it in place when only the legacy global session can mint.
+   * refreshing it in place using that credential's own refresh token.
    * Usage and proxy calls must go through here so each card reads its own
    * account instead of the shared ~/.codex/auth.json session.
    */

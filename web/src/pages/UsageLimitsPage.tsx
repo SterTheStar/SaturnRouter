@@ -712,7 +712,7 @@ export default function UsageLimitsPage() {
                   };
                 const [usageResult, creditResult] = await Promise.all([
                   codex.usage(credential.id),
-                  codex.resetCredits(credential.id),
+                  codex.resetCredits(credential.id).catch(() => null),
                 ]);
                 return {
                   provider,

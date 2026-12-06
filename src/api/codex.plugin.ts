@@ -1,6 +1,7 @@
 import { Elysia, t } from "elysia";
 import {
   CODEX_CALLBACK_HTML,
+  CodexQuotaError,
   codexAuthService,
   codexConsumeResetCredit,
   codexModels,
@@ -157,11 +158,16 @@ export const codexPlugin = (app: Elysia) =>
       async ({ query, set }) => {
         try {
           const credential = credentialService.findById(query.credential_id);
-          if (!credential) throw new Error("Codex credential not found");
+          if (!credential || credential.kind !== "codex") {
+            set.status = 404;
+            return { error: "Codex credential not found", code: "account_not_found" };
+          }
           return await codexUsage(credential);
         } catch (error: any) {
           set.status = 502;
-          return { error: error.message };
+          return error instanceof CodexQuotaError
+            ? { error: error.message, code: error.code, upstream_status: error.upstreamStatus }
+            : { error: "Codex quota unavailable", code: "quota_unavailable" };
         }
       },
       { query: t.Object({ credential_id: t.String() }) },
@@ -171,11 +177,16 @@ export const codexPlugin = (app: Elysia) =>
       async ({ query, set }) => {
         try {
           const credential = credentialService.findById(query.credential_id);
-          if (!credential) throw new Error("Codex credential not found");
+          if (!credential || credential.kind !== "codex") {
+            set.status = 404;
+            return { error: "Codex credential not found", code: "account_not_found" };
+          }
           return await codexResetCredits(credential);
         } catch (error: any) {
           set.status = 502;
-          return { error: error.message };
+          return error instanceof CodexQuotaError
+            ? { error: error.message, code: error.code, upstream_status: error.upstreamStatus }
+            : { error: "Codex reset credits unavailable", code: "quota_unavailable" };
         }
       },
       { query: t.Object({ credential_id: t.String() }) },
