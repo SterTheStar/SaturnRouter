@@ -218,7 +218,7 @@ export const providersPlugin = (app: Elysia) =>
             ]),
           ),
           credential_mode: t.Optional(
-            t.Union([t.Literal("fixed"), t.Literal("round_robin"), t.Literal("failover")]),
+            t.Union([t.Literal("fixed"), t.Literal("sticky"), t.Literal("round_robin"), t.Literal("failover")]),
           ),
           billing_type: t.Optional(
             t.Union([t.Literal("pay_as_you_go"), t.Literal("subscription"), t.Literal("free")]),
@@ -288,7 +288,7 @@ export const providersPlugin = (app: Elysia) =>
             ]),
           ),
           credential_mode: t.Optional(
-            t.Union([t.Literal("fixed"), t.Literal("round_robin"), t.Literal("failover")]),
+            t.Union([t.Literal("fixed"), t.Literal("sticky"), t.Literal("round_robin"), t.Literal("failover")]),
           ),
           billing_type: t.Optional(
             t.Union([t.Literal("pay_as_you_go"), t.Literal("subscription"), t.Literal("free")]),

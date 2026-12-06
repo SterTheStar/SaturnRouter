@@ -2,7 +2,7 @@ import { Elysia, t } from "elysia";
 import { keyService } from "../services/key.service";
 import { providerService } from "../services/provider.service";
 import { modelService } from "../services/model.service";
-import { credentialService } from "../services/credential.service";
+import { credentialService, fallbackCredentialMode, isRotatingCredentialMode } from "../services/credential.service";
 import { requestLogService } from "../services/request-log.service";
 import { upstreamProviderHeaders } from "../services/provider-headers";
 import { isOpenAICompatibleProtocol } from "../services/provider-appearance";
@@ -135,12 +135,12 @@ export const embeddingsProxyPlugin = (app: Elysia) =>
         return reject(400, `Model "${parsed.modelId}" is a ${model.model_type} model and cannot be used for text embeddings`, "invalid_request_error", "unsupported_model_type");
       }
 
-      const sequence = provider.credential_mode === "round_robin" || provider.credential_mode === "failover"
+      const sequence = isRotatingCredentialMode(provider.credential_mode)
         ? credentialService.beginRequest(provider.id)
         : undefined;
 
       const credential = credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id, sequence)
-        || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, sequence);
+        || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, sequence);
 
       if (!credential) {
         return reject(503, `Provider "${provider.name}" has no active credential`, "server_error", "no_active_credential");

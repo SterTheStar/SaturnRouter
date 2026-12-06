@@ -13,7 +13,7 @@ import {
   toOpenAICompletion,
 } from "../clients/anthropic";
 import { codexModels, codexTest } from "../integrations/codex";
-import { credentialService } from "../services/credential.service";
+import { credentialService, fallbackCredentialMode } from "../services/credential.service";
 import {
   antigravityModels,
   antigravityTest,
@@ -369,7 +369,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential) {
               set.status = 503;
               return { error: "No active Codex account" };
@@ -399,7 +399,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential) {
               set.status = 503;
               return { error: "No active Antigravity account" };
@@ -462,7 +462,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential?.secret) {
               set.status = 503;
               return { error: "No active DeepAI Code account" };
@@ -520,7 +520,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential) {
               set.status = 503;
               return { error: "No active Qwen credential" };
@@ -543,7 +543,7 @@ export const modelsPlugin = (app: Elysia) =>
           if (provider.protocol === "junie") {
             const credential =
               credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id)
-              || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             const available = await junieModels(credential ?? undefined, provider.base_url);
             if (query.preview === true) return await preview(available);
             const selected = selectModels(available);
@@ -595,7 +595,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             const available = await geminiWebModels(credential, provider.base_url);
             if (query.preview === true) return await preview(available);
             const selected = selectModels(available);
@@ -616,7 +616,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential) {
               set.status = 503;
               return { error: "No active Conol credential" };
@@ -639,7 +639,7 @@ export const modelsPlugin = (app: Elysia) =>
           if (provider.protocol === "capy") {
             const credential =
               credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id)
-              || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential) {
               set.status = 503;
               return { error: "No active Capy credential" };
@@ -681,7 +681,7 @@ export const modelsPlugin = (app: Elysia) =>
                 provider.id,
                 provider.credential_mode,
                 provider.fixed_credential_id,
-              ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!credential) {
               set.status = 503;
               return { error: "No active ChatGPT credential" };
@@ -705,7 +705,7 @@ export const modelsPlugin = (app: Elysia) =>
               provider.id,
               provider.credential_mode,
               provider.fixed_credential_id,
-            ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+            ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
           const normalizedBase = provider.base_url.replace(/\/+$/, "");
           const url = provider.protocol === "anthropic"
             ? anthropicEndpoint(provider, "models")
@@ -820,7 +820,7 @@ export const modelsPlugin = (app: Elysia) =>
             provider.id,
             provider.credential_mode,
             provider.fixed_credential_id,
-          ) || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+          ) || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
         if (!credential) {
           set.status = 503;
           return { success: false, error: "No active provider credential" };

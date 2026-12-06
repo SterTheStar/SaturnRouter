@@ -11,7 +11,7 @@ import {
   toOpenAICompletion,
 } from "../clients/anthropic";
 import { codexResponses, codexStreamToOpenAI } from "../integrations/codex";
-import { credentialService } from "../services/credential.service";
+import { credentialService, fallbackCredentialMode, isRotatingCredentialMode } from "../services/credential.service";
 import { logger } from "../logger";
 import {
   antigravityResponses,
@@ -817,7 +817,7 @@ export const proxyPlugin = (app: Elysia) =>
             const abort = () => upstreamController.abort(request.signal.reason);
             if (request.signal.aborted) abort(); else request.signal.addEventListener("abort", abort, { once: true });
             const providerCredential = credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id)
-              || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+              || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
             if (!providerCredential) {
               logProxyRejection({ request, headers, server }, { statusCode: 503, error: "No active provider credential", providerId: provider.id, providerName: provider.name, modelName: requestModel, payload: body, streaming: streamHint, apiKeyPrefix: apiKey.prefix, requesterName: apiKey.name });
               set.status = 503;
@@ -1281,7 +1281,7 @@ export const proxyPlugin = (app: Elysia) =>
         currentRequestLogId = requestLogId;
 
         const requestSequence =
-          provider.credential_mode === "round_robin" || provider.credential_mode === "failover"
+          isRotatingCredentialMode(provider.credential_mode)
             ? credentialService.beginRequest(provider.id)
             : undefined;
         let credential =
@@ -1293,7 +1293,7 @@ export const proxyPlugin = (app: Elysia) =>
           ) ||
           credentialService.select(
             provider.id,
-            provider.credential_mode === "failover" ? "failover" : "round_robin",
+            fallbackCredentialMode(provider.credential_mode),
             null,
             requestSequence,
           );
@@ -1445,9 +1445,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credentialId, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credentialId, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -1492,9 +1492,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credentialId, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credentialId, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -1527,9 +1527,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credentialId, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credentialId, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -1634,12 +1634,12 @@ export const proxyPlugin = (app: Elysia) =>
               const status = errorStatus(error);
               if (status !== undefined) failureStatuses.push(status);
               credentialService.markError(credential.id, error.message);
-              if (!isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (!isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credential.id, 10, error.message, requestSequence);
               await new Promise((resolve) => setTimeout(resolve, retryDelay(attempted.size - 1)));
               const next = credentialService.select(
                 provider.id,
-                provider.credential_mode === "failover" ? "failover" : "round_robin",
+                fallbackCredentialMode(provider.credential_mode),
                 null,
                 requestSequence,
               );
@@ -1769,7 +1769,7 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(
                 credential.id,
                 10,
@@ -1778,7 +1778,7 @@ export const proxyPlugin = (app: Elysia) =>
               );
               const next = credentialService.select(
                 provider.id,
-                provider.credential_mode === "failover" ? "failover" : "round_robin",
+                fallbackCredentialMode(provider.credential_mode),
                 null,
                 requestSequence,
               );
@@ -1897,10 +1897,10 @@ export const proxyPlugin = (app: Elysia) =>
               if (isModelNotFoundError(error)) {
                 failures.push(error);
               requestLogService.captureError(requestLogId, error);
-                if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+                if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
                 const next = credentialService.select(
                   provider.id,
-                  provider.credential_mode === "failover" ? "failover" : "round_robin",
+                  fallbackCredentialMode(provider.credential_mode),
                   null,
                   requestSequence,
                 );
@@ -1917,7 +1917,7 @@ export const proxyPlugin = (app: Elysia) =>
               if (
                 isAbortError(error) ||
                 !isTransientProviderError(error) ||
-                (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover") ||
+                (!isRotatingCredentialMode(provider.credential_mode)) ||
                 capacityError
               ) {
                 const statusCode =
@@ -1947,7 +1947,7 @@ export const proxyPlugin = (app: Elysia) =>
               );
               const next = credentialService.select(
                 provider.id,
-                provider.credential_mode === "failover" ? "failover" : "round_robin",
+                fallbackCredentialMode(provider.credential_mode),
                 null,
                 requestSequence,
               );
@@ -2090,8 +2090,8 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2166,8 +2166,8 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2230,8 +2230,8 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2293,8 +2293,8 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2362,8 +2362,8 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2411,9 +2411,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credential.id, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2493,9 +2493,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credential.id, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2544,9 +2544,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credential.id, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2594,9 +2594,9 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(credential.id, 10, error.message, requestSequence);
-              const next = credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, requestSequence);
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
               if (!next || attempted.has(next.id)) break;
               credential = next;
               requestLogService.setCredential(requestLogId, credential);
@@ -2709,7 +2709,7 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(
                 credential.id,
                 10,
@@ -2718,7 +2718,7 @@ export const proxyPlugin = (app: Elysia) =>
               );
               const next = credentialService.select(
                 provider.id,
-                provider.credential_mode === "failover" ? "failover" : "round_robin",
+                fallbackCredentialMode(provider.credential_mode),
                 null,
                 requestSequence,
               );
@@ -2822,7 +2822,7 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(
                 credential.id,
                 10,
@@ -2831,7 +2831,7 @@ export const proxyPlugin = (app: Elysia) =>
               );
               const next = credentialService.select(
                 provider.id,
-                provider.credential_mode === "failover" ? "failover" : "round_robin",
+                fallbackCredentialMode(provider.credential_mode),
                 null,
                 requestSequence,
               );
@@ -2898,7 +2898,7 @@ export const proxyPlugin = (app: Elysia) =>
               failures.push(error);
               requestLogService.captureError(requestLogId, error);
               credentialService.markError(credential.id, error.message);
-              if (isAbortError(error) || !isTransientProviderError(error) || (provider.credential_mode !== "round_robin" && provider.credential_mode !== "failover")) break;
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
               credentialService.markCooldown(
                 credential.id,
                 10,
@@ -2907,7 +2907,7 @@ export const proxyPlugin = (app: Elysia) =>
               );
               const next = credentialService.select(
                 provider.id,
-                provider.credential_mode === "failover" ? "failover" : "round_robin",
+                fallbackCredentialMode(provider.credential_mode),
                 null,
                 requestSequence,
               );

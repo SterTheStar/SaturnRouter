@@ -612,7 +612,7 @@ export default function ProviderDetailPage({
   };
 
   const setCredentialMode = async (
-    mode: "fixed" | "round_robin" | "failover",
+    mode: "fixed" | "sticky" | "round_robin" | "failover",
     fixedId?: string | null,
   ) => {
     const selectedId =
@@ -637,9 +637,11 @@ export default function ProviderDetailPage({
       notifySuccess(
         mode === "round_robin"
           ? "Round robin enabled"
-          : mode === "failover"
-            ? "Failover enabled"
-            : "Fixed credential selected",
+          : mode === "sticky"
+            ? "Sticky (preserve cache) enabled"
+            : mode === "failover"
+              ? "Failover enabled"
+              : "Fixed credential selected",
       );
     } catch (e: any) {
       setError(e.message);
@@ -1234,9 +1236,11 @@ export default function ProviderDetailPage({
                   >
                     {provider.credential_mode === "round_robin"
                       ? "Round robin"
-                      : provider.credential_mode === "failover"
-                        ? "Failover"
-                        : "Fixed credential"}
+                      : provider.credential_mode === "sticky"
+                        ? "Sticky (preserve cache)"
+                        : provider.credential_mode === "failover"
+                          ? "Failover"
+                          : "Fixed credential"}
                     <ChevronDown className="size-4 text-tertiary" />
                   </DropdownMenuTrigger>
                   <DropdownMenuContent className="min-w-[var(--anchor-width)]">
@@ -1245,11 +1249,17 @@ export default function ProviderDetailPage({
                       <DropdownMenuRadioGroup
                         value={provider.credential_mode ?? "fixed"}
                         onValueChange={(value) =>
-                          setCredentialMode(value as "fixed" | "round_robin" | "failover")
+                          setCredentialMode(value as "fixed" | "sticky" | "round_robin" | "failover")
                         }
                       >
                         <DropdownMenuRadioItem value="fixed">
                           Fixed credential
+                        </DropdownMenuRadioItem>
+                        <DropdownMenuRadioItem
+                          value="sticky"
+                          disabled={routableCredentials.length < 2}
+                        >
+                          Sticky (preserve cache)
                         </DropdownMenuRadioItem>
                         <DropdownMenuRadioItem
                           value="failover"
@@ -1301,7 +1311,12 @@ export default function ProviderDetailPage({
                           ""
                         }
                         onValueChange={(value) =>
-                          setCredentialMode("fixed", value)
+                          setCredentialMode(
+                            provider.credential_mode === "sticky" || provider.credential_mode === "failover"
+                              ? provider.credential_mode
+                              : "fixed",
+                            value,
+                          )
                         }
                       >
                         {routableCredentials.map((credential) => (
@@ -1330,9 +1345,11 @@ export default function ProviderDetailPage({
               <p className="text-xs text-tertiary">
                 {provider.credential_mode === "round_robin"
                   ? `Requests rotate across ${routableCredentials.length} active credentials, selecting the least recently used.`
-                  : provider.credential_mode === "failover"
-                    ? `Uses the selected credential until it fails, then fails over to the next active credential. ${routableCredentials.length} active credentials available.`
-                    : "Every request uses the selected credential. If it becomes unavailable, the backend falls back to another active credential."}
+                  : provider.credential_mode === "sticky"
+                    ? `Sticks to the primary credential to preserve prompt cache, switching to the next active credential only when it hits its budget limit, is disabled, or enters cooldown. ${routableCredentials.length} active credentials available.`
+                    : provider.credential_mode === "failover"
+                      ? `Uses the selected credential until it fails, then fails over to the next active credential. ${routableCredentials.length} active credentials available.`
+                      : "Every request uses the selected credential. If it becomes unavailable, the backend falls back to another active credential."}
               </p>
             </div>
           )}

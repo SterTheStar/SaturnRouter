@@ -167,4 +167,53 @@ describe("Credential dollar budgets", () => {
     expect(monthlyAfter.budget_exceeded_at).toBeNull();
     expect(monthlyAfter.budget_period_start).toBe("2099-01");
   });
+
+  test("sticky mode preserves primary credential for cache and only switches on cooldown or budget limit", () => {
+    const provider = providerService.create({
+      name: "Anthropic Sticky",
+      base_url: "https://api.anthropic.com",
+      protocol: "anthropic",
+      credential_mode: "sticky",
+    });
+
+    const primary = credentialService.create({
+      provider_id: provider.id,
+      label: "Primary",
+      kind: "api_key",
+      secret: "sk-primary",
+      budget_limit_usd: 2.0,
+      budget_period: "onetime",
+    });
+    const secondary = credentialService.create({
+      provider_id: provider.id,
+      label: "Secondary",
+      kind: "api_key",
+      secret: "sk-secondary",
+      budget_limit_usd: 5.0,
+      budget_period: "monthly",
+    });
+
+    // Repeated calls stay on primary (cache-preserving)
+    for (let i = 0; i < 4; i++) {
+      const seq = credentialService.beginRequest(provider.id);
+      expect(credentialService.select(provider.id, "sticky", primary.id, seq)?.id).toBe(primary.id);
+    }
+
+    // Temporary cooldown switches to secondary, then returns to primary once cooldown expires
+    const cooldownSeq = credentialService.beginRequest(provider.id);
+    credentialService.markCooldown(primary.id, 1, "rate limit", cooldownSeq);
+    expect(credentialService.select(provider.id, "sticky", primary.id, cooldownSeq)?.id).toBe(secondary.id);
+    const nextSeq = credentialService.beginRequest(provider.id);
+    expect(credentialService.select(provider.id, "sticky", primary.id, nextSeq)?.id).toBe(secondary.id);
+    const afterCooldownSeq = credentialService.beginRequest(provider.id);
+    expect(credentialService.select(provider.id, "sticky", primary.id, afterCooldownSeq)?.id).toBe(primary.id);
+
+    // Budget exhaustion switches permanently to secondary until reset
+    credentialService.recordSpend(primary.id, 2.0);
+    expect(credentialService.select(provider.id, "sticky", primary.id)?.id).toBe(secondary.id);
+    expect(credentialService.select(provider.id, "sticky", primary.id)?.id).toBe(secondary.id);
+
+    credentialService.resetBudget(primary.id);
+    expect(credentialService.select(provider.id, "sticky", primary.id)?.id).toBe(primary.id);
+  });
 });

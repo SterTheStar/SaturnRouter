@@ -5,8 +5,17 @@ import { validateCredential } from "./credential-validation";
 import { isStandardApiProtocol, type ProviderProtocol } from "./provider-appearance";
 
 export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web" | "junie" | "capy";
-export type CredentialMode = "fixed" | "round_robin" | "failover";
+export type CredentialMode = "fixed" | "sticky" | "round_robin" | "failover";
 export type CredentialBudgetPeriod = "onetime" | "monthly";
+
+export function fallbackCredentialMode(mode: CredentialMode): CredentialMode {
+  if (mode === "failover" || mode === "sticky") return mode;
+  return "round_robin";
+}
+
+export function isRotatingCredentialMode(mode: CredentialMode): boolean {
+  return mode === "round_robin" || mode === "failover" || mode === "sticky";
+}
 
 export interface ProviderCredential {
   id: string;
@@ -558,7 +567,16 @@ export const credentialService = {
           )
         : -1;
       let selectedIndex: number;
-      if (mode === "failover") {
+      if (mode === "sticky") {
+        if (fixedId) {
+          const fixedIndex = candidates.findIndex(
+            (candidate) => candidate.id === fixedId,
+          );
+          selectedIndex = fixedIndex >= 0 ? fixedIndex : 0;
+        } else {
+          selectedIndex = 0;
+        }
+      } else if (mode === "failover") {
         if (state?.last_credential_id) {
           const lastIndex = candidates.findIndex(
             (candidate) => candidate.id === state.last_credential_id,

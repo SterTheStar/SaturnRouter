@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { keyService } from "../services/key.service";
 import { providerService } from "../services/provider.service";
 import { modelService, providerModelPublicId } from "../services/model.service";
-import { credentialService } from "../services/credential.service";
+import { credentialService, fallbackCredentialMode, isRotatingCredentialMode } from "../services/credential.service";
 import { requestLogService } from "../services/request-log.service";
 import { upstreamProviderHeaders } from "../services/provider-headers";
 import { isOpenAICompatibleProtocol } from "../services/provider-appearance";
@@ -158,9 +158,9 @@ async function resolveMediaRoute(modelName: unknown, modality: "image_generation
   const apiKey = await authenticateMediaCaller(headers);
   if (!apiKey) { reject(401, "Valid API key required", { providerName: "(unauthenticated)", modelName: `${provider.name}/${model.model_id}`, requesterName: null }); return { status: 401, error: apiError("Valid API key required", "authentication_error") } as const; }
 
-  const sequence = provider.credential_mode === "round_robin" || provider.credential_mode === "failover" ? credentialService.beginRequest(provider.id) : undefined;
+  const sequence = isRotatingCredentialMode(provider.credential_mode) ? credentialService.beginRequest(provider.id) : undefined;
   const credential = credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id, sequence)
-    || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, sequence);
+    || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, sequence);
   if (!credential) { reject(503, `Provider "${provider.name}" has no active credential`, { providerId: provider.id, providerName: provider.name, modelName: model.model_id, requesterName: apiKey.name, apiKeyPrefix: apiKey.prefix }); return { status: 503, error: apiError(`Provider "${provider.name}" has no active credential`, "server_error", "no_active_credential") } as const; }
   return { route: { provider, model, requestedModel: modelName, credential } as MediaRoute, gatewayKeyName: apiKey.name, gatewayKeyPrefix: apiKey.prefix } as const;
 }
@@ -363,9 +363,9 @@ function routeForVideoJob(job: NonNullable<ReturnType<typeof getVideoJob>>) {
   const provider = providerService.findById(job.provider_id);
   const model = modelService.findById(job.model_id);
   if (!provider || !model || !provider.is_active || !model.is_active || !isOpenAICompatibleProtocol(provider.protocol)) return null;
-  const sequence = provider.credential_mode === "round_robin" || provider.credential_mode === "failover" ? credentialService.beginRequest(provider.id) : undefined;
+  const sequence = isRotatingCredentialMode(provider.credential_mode) ? credentialService.beginRequest(provider.id) : undefined;
   const credential = credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id, sequence)
-    || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin", null, sequence);
+    || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, sequence);
   if (!credential) return null;
   return { provider, model, requestedModel: job.model_name, credential } as MediaRoute;
 }

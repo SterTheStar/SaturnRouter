@@ -182,7 +182,7 @@ export const providers = {
        billing_type?: import("../types").ProviderBillingType;
        protocol?: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
   | "junie" | "ccode" | "capy";
-      credential_mode?: "fixed" | "round_robin" | "failover";
+      credential_mode?: "fixed" | "sticky" | "round_robin" | "failover";
       fixed_credential_id?: string | null;
       is_active?: number;
     },

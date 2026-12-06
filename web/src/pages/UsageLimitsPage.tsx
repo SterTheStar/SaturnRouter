@@ -5,6 +5,7 @@ import {
   RiRestartLine as ResetLine,
 } from "@remixicon/react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
@@ -518,7 +519,11 @@ function AntigravityQuotaSummary({ usage }: { usage: AntigravityUsage }) {
                   />
                 ))}
               </div>
-            ) : (
+            ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
+        ) : (
               <div className="text-xs text-tertiary">
                 Not available on this plan
               </div>
@@ -566,6 +571,55 @@ function creditsFromPayload(payload: any): any[] {
   return [];
 }
 
+function StandardApiBudgetSummary({ credential }: { credential: ProviderCredential }) {
+  const limit = Number(credential.budget_limit_usd ?? 0);
+  const spent = Number(credential.budget_spent_usd ?? 0);
+  const remaining = Math.max(0, limit - spent);
+  const usedPercent = limit > 0 ? Math.min(100, Math.max(0, (spent / limit) * 100)) : 100;
+  const exceeded = credential.budget_exceeded_at != null || spent >= limit;
+  const period = credential.budget_period ?? "monthly";
+  const formatUsd = (value: number) =>
+    value > 0 && value < 0.01 ? `$${value.toFixed(4)}` : `$${value.toFixed(2)}`;
+
+  return (
+    <div className="space-y-3">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-3 text-sm">
+          <div className="flex items-center gap-2">
+            <span className="text-foreground">USD spend limit</span>
+            {exceeded && (
+              <Badge variant="destructive" className="px-1.5 py-0 text-[10px] font-medium">
+                Limit reached · Invalid
+              </Badge>
+            )}
+          </div>
+          <span className="font-normal text-foreground tabular-nums">
+            {formatUsd(spent)} / {formatUsd(limit)} ({usedPercent.toFixed(0)}%)
+          </span>
+        </div>
+        <div className="h-2 overflow-hidden rounded-full bg-overlay">
+          <div
+            className={cn(
+              "h-full rounded-full transition-all",
+              exceeded ? "bg-red-500" : usedPercent >= 80 ? "bg-amber-500" : "bg-emerald-500",
+            )}
+            style={{ width: `${usedPercent}%` }}
+          />
+        </div>
+        <div className="text-xs text-tertiary">
+          {formatUsd(remaining)} remaining
+          {period === "onetime"
+            ? " · One-time limit (until changed or reset)"
+            : ` · Monthly limit${credential.budget_period_start ? ` (${credential.budget_period_start})` : ""} · Resets 1st of month`}
+          {credential.budget_exceeded_at
+            ? ` · Invalidated ${new Date(credential.budget_exceeded_at).toLocaleString()}`
+            : ""}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function getAccountCardWeight(account: any): number {
   if (account.provider.protocol === "antigravity") {
     const groups = account.antigravityQuota?.groups?.length || 1;
@@ -592,6 +646,13 @@ function getAccountCardWeight(account: any): number {
     const windows = (account.ccodeUsage?.limits?.length ?? 0) + (account.ccodeUsage?.claude_cap ? 1 : 0);
     return 160 + Math.max(1, windows) * 70;
   }
+  if (
+    account.provider.protocol === "openai" ||
+    account.provider.protocol === "openai-responses" ||
+    account.provider.protocol === "anthropic"
+  ) {
+    return 165;
+  }
   return 190;
 }
 
@@ -614,6 +675,7 @@ export default function UsageLimitsPage() {
   const [consuming, setConsuming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState<string | null>(null);
+  const [resettingBudgetId, setResettingBudgetId] = useState<string | null>(null);
 
   const accountIdentity = (
     provider: Provider,
@@ -634,7 +696,10 @@ export default function UsageLimitsPage() {
           provider.protocol === "freebuff" ||
           provider.protocol === "perch" ||
           provider.protocol === "deepai" ||
-          provider.protocol === "ccode",
+          provider.protocol === "ccode" ||
+          provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic",
       );
       const accountGroups = await Promise.all(
         usageProviders.map(async (provider) => {
@@ -645,11 +710,32 @@ export default function UsageLimitsPage() {
               (credential.kind === "freebuff" && credential.masked_secret) ||
               credential.kind === "perch" ||
               (provider.protocol === "deepai" && credential.kind === "api_key" && Boolean(credential.masked_secret)) ||
-              (provider.protocol === "ccode" && credential.kind === "api_key" && Boolean(credential.masked_secret)),
+              (provider.protocol === "ccode" && credential.kind === "api_key" && Boolean(credential.masked_secret)) ||
+              ((provider.protocol === "openai" ||
+                provider.protocol === "openai-responses" ||
+                provider.protocol === "anthropic") &&
+                credential.kind === "api_key" &&
+                credential.budget_limit_usd != null),
           );
           return Promise.all(
             credentials.map(async (credential) => {
               try {
+                if (
+                  provider.protocol === "openai" ||
+                  provider.protocol === "openai-responses" ||
+                  provider.protocol === "anthropic"
+                )
+                  return {
+                    provider,
+                    credential,
+                    usage: null,
+                    credits: [],
+                    antigravityQuota: null,
+                    freebuffUsage: null,
+                    perchUsage: null,
+                    deepaiUsage: null,
+                    ccodeUsage: null,
+                  };
                 if (provider.protocol === "ccode")
                   return {
                     provider,
@@ -783,6 +869,19 @@ export default function UsageLimitsPage() {
     }
   };
 
+  const resetBudget = async (providerId: string, credentialId: string) => {
+    try {
+      setResettingBudgetId(credentialId);
+      setError(null);
+      await providers.resetCredentialBudget(providerId, credentialId);
+      await load(true);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setResettingBudgetId(null);
+    }
+  };
+
   const [column1, column2] = useMemo(() => {
     if (accounts.length <= 1) {
       return [accounts, []];
@@ -853,7 +952,11 @@ export default function UsageLimitsPage() {
                     freebuffData?.country_code ??
                     "unknown"}
                 </div>
-              ) : (
+              ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
+        ) : (
                 <div className="text-xs text-tertiary">
                   {provider.protocol === "perch" ? (
                     <>
@@ -865,14 +968,22 @@ export default function UsageLimitsPage() {
                         ? "local SaturnRouter usage"
                         : "Perch usage"}
                     </>
-                  ) : (
+                  ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
+        ) : (
                     <>
                       {provider.protocol === "deepai" &&
                       deepaiData?.summary?.username
                         ? `DeepAI Code · ${deepaiData.summary.plan ?? "free"}`
                         : provider.protocol === "ccode"
                           ? `CCode${ccodeData?.plan ? ` · ${ccodeData.plan}` : ""}${ccodeData?.credits_remaining_usd !== null && ccodeData?.credits_remaining_usd !== undefined ? ` · ${usageUsd(ccodeData.credits_remaining_usd)} credits` : ""}`
-                          : `${accountIdentity(provider, credential)} · ${
+                          : provider.protocol === "openai" ||
+                              provider.protocol === "openai-responses" ||
+                              provider.protocol === "anthropic"
+                            ? `${provider.name} · ${credential.budget_period === "onetime" ? "One-time" : "Monthly"} · ${credential.masked_secret ?? "API key"}`
+                            : `${accountIdentity(provider, credential)} · ${
                             provider.protocol === "antigravity"
                               ? "Antigravity account"
                               : provider.protocol === "deepai"
@@ -902,7 +1013,11 @@ export default function UsageLimitsPage() {
             >
               {unlocking === credential.id || refreshing ? (
                 <LoaderCircle className="size-4 animate-spin" />
-              ) : (
+              ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
+        ) : (
                 <ResetLine className="size-4" />
               )}
               {freebuffData?.instance_id
@@ -910,6 +1025,24 @@ export default function UsageLimitsPage() {
                 : "No active session"}
             </Button>
           )}
+          {(provider.protocol === "openai" ||
+            provider.protocol === "openai-responses" ||
+            provider.protocol === "anthropic") &&
+            (credential.budget_spent_usd ?? 0) > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => resetBudget(provider.id, credential.id)}
+                disabled={resettingBudgetId === credential.id || refreshing}
+              >
+                {resettingBudgetId === credential.id ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : (
+                  <ResetLine className="size-4" />
+                )}
+                Reset spend
+              </Button>
+            )}
           {provider.protocol === "codex" && (
             <Button
               size="sm"
@@ -929,7 +1062,11 @@ export default function UsageLimitsPage() {
         {provider.protocol === "ccode" ? (
           ccodeData ? (
             <CcodeUsageSummary usage={ccodeData} />
-          ) : (
+          ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
+        ) : (
             <div className="text-sm text-tertiary">
               No CCode usage data returned.
             </div>
@@ -944,11 +1081,19 @@ export default function UsageLimitsPage() {
           antigravityQuota &&
           (antigravityQuota.groups?.length || antigravityQuota.models?.length) ? (
             <AntigravityQuotaSummary usage={antigravityQuota} />
-          ) : (
+          ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
+        ) : (
             <div className="text-sm text-tertiary">
               No quota data returned.
             </div>
           )
+        ) : provider.protocol === "openai" ||
+          provider.protocol === "openai-responses" ||
+          provider.protocol === "anthropic" ? (
+          <StandardApiBudgetSummary credential={credential} />
         ) : (
           <>
             <UsageWindow
