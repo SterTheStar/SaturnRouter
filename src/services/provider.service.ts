@@ -19,12 +19,14 @@ export function defaultBillingTypeForProvider(protocol: string, name?: string, b
     normProto === "chatgpt" ||
     normProto === "perch" ||
     normProto === "ccode" ||
+    normProto === "capy" ||
     normProto === "claude-agent" ||
     normProto === "deepai" ||
     normName.includes("claude-agent") ||
     normName.includes("claude agent") ||
     normName.includes("perch") ||
     normName.includes("ccode") ||
+    normName.includes("capy") ||
     normName.includes("deepcode") ||
     normName.includes("antigravity") ||
     normName.includes("codex") ||
@@ -288,6 +290,8 @@ export const providerService = {
           ? "Junie account"
         : protocol === "ccode"
           ? "CCode API key"
+        : protocol === "capy"
+          ? "Capy cookie"
                 : "Default API key",
       protocol === "codex"
         ? "codex"
@@ -313,6 +317,8 @@ export const providerService = {
                  ? "gemini-web"
                : protocol === "junie"
                  ? "junie"
+               : protocol === "capy"
+                 ? "capy"
                : "api_key",
       protocol === "antigravity" ? null : encryptedApiKey,
       input.account_id ?? null,
@@ -370,7 +376,7 @@ export const providerService = {
       updates.push("api_key = ?");
       values.push(encryptedApiKey);
       db.query(
-        "UPDATE provider_credentials SET secret = ?, updated_at = datetime('now') WHERE provider_id = ? AND id = COALESCE((SELECT fixed_credential_id FROM providers WHERE id = ?), id) AND kind IN ('api_key', 'codex', 'chatgpt', 'freebuff', 'qwen', 'atomesus', 'perch', 'openfree', 'claude-agent', 'junie')",
+        "UPDATE provider_credentials SET secret = ?, updated_at = datetime('now') WHERE provider_id = ? AND id = COALESCE((SELECT fixed_credential_id FROM providers WHERE id = ?), id) AND kind IN ('api_key', 'codex', 'chatgpt', 'freebuff', 'qwen', 'atomesus', 'perch', 'openfree', 'claude-agent', 'junie', 'capy')",
       ).run(encryptedApiKey, id, id);
     }
     if (input.avatar !== undefined) {

@@ -15,7 +15,8 @@ export type ProviderProtocol =
   | "deepai"
   | "gemini-web"
   | "junie"
-  | "ccode";
+  | "ccode"
+  | "capy";
 
 export function isOpenAICompatibleProtocol(protocol: ProviderProtocol | string): boolean {
   return protocol === "openai" || protocol === "openai-responses";

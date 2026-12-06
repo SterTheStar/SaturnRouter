@@ -445,4 +445,32 @@ describe("Perch client", () => {
     expect(usage.usage.daily.tokens).toBeNull();
     expect(usage.credits.enabled).toBeNull();
   });
+
+  it("scopes local usage fallback to the credential label", async () => {
+    process.env.DB_PATH = ":memory:";
+    const { getDb } = await import("../../db/connection");
+    const db = getDb();
+    db.exec("DELETE FROM request_logs; DELETE FROM provider_credentials; DELETE FROM providers;");
+    db.query(
+      "INSERT INTO providers (id, name, base_url, api_key, protocol) VALUES (?, ?, ?, ?, ?)",
+    ).run("provider-1", "perch-test", "https://app.perchai.app", "", "perch");
+    db.query(
+      "INSERT INTO request_logs (id, provider_id, provider_name, model_name, status, credential_label, tokens_total, tokens_prompt, tokens_completion, estimated_cost_usd) VALUES (?, ?, ?, ?, 'success', ?, ?, ?, ?, ?)",
+    ).run("log-a", "provider-1", "perch", "perch-default", "Cred A", 100, 60, 40, 1.5);
+    db.query(
+      "INSERT INTO request_logs (id, provider_id, provider_name, model_name, status, credential_label, tokens_total, tokens_prompt, tokens_completion, estimated_cost_usd) VALUES (?, ?, ?, ?, 'success', ?, ?, ?, ?, ?)",
+    ).run("log-b", "provider-1", "perch", "perch-default", "Cred B", 50, 30, 20, 0.5);
+    globalThis.fetch = (async () => {
+      throw new Error("usage network down");
+    }) as unknown as typeof fetch;
+
+    const usage = await perchUsage({ id: "cred-a", label: "Cred A", provider_id: "provider-1" } as any, "https://app.perch.test");
+
+    expect(usage.source).toBe("local");
+    expect(usage.usage.daily.tokens).toBe(100);
+    expect(usage.usage.daily.calls).toBe(1);
+    expect(usage.usage.weekly.tokens).toBe(100);
+    expect(usage.usage.monthly.tokens).toBe(100);
+    db.exec("DELETE FROM request_logs; DELETE FROM provider_credentials; DELETE FROM providers;");
+  });
 });

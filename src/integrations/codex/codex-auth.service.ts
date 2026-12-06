@@ -205,9 +205,14 @@ export const codexAuthService = {
     return this.status();
   },
 
-  async refresh() {
-    const auth = await this.read();
-    const refreshToken = auth?.tokens?.refresh_token;
+  async refresh(credentialId?: string) {
+    const credential = credentialId
+      ? credentialService.findById(credentialId)
+      : null;
+    if (credentialId && (!credential || credential.kind !== "codex"))
+      throw new Error("Codex credential not found");
+    const refreshToken = credential?.refresh_token ??
+      (await this.read())?.tokens?.refresh_token;
     if (!refreshToken) throw new Error("No Codex refresh token found");
     const body = new URLSearchParams({
       client_id: CLIENT_ID,
@@ -227,20 +232,55 @@ export const codexAuthService = {
           data?.error ||
           `Token refresh failed (${response.status})`,
       );
+    const accountId = readAccountId(data.id_token) ?? credential?.account_id ?? null;
+    if (credential) {
+      credentialService.update(credential.id, {
+        access_token: data.access_token ?? credential.access_token,
+        refresh_token: data.refresh_token ?? refreshToken,
+        id_token: data.id_token ?? credential.id_token,
+        account_id: accountId,
+      });
+      logger.success("Codex credential refreshed", {
+        credential_id: credential.id,
+        account_id: accountId,
+      });
+      return credentialService.status(credential.id);
+    }
+    const auth = await this.read();
     const next = {
       ...auth,
-      OPENAI_API_KEY: data.access_token ?? auth.OPENAI_API_KEY,
+      OPENAI_API_KEY: data.access_token ?? auth?.OPENAI_API_KEY,
       tokens: {
-        ...auth.tokens,
-        id_token: data.id_token ?? auth.tokens?.id_token,
-        access_token: data.access_token ?? auth.tokens?.access_token,
+        ...auth?.tokens,
+        id_token: data.id_token ?? auth?.tokens?.id_token,
+        access_token: data.access_token ?? auth?.tokens?.access_token,
         refresh_token: data.refresh_token ?? refreshToken,
-        account_id: readAccountId(data.id_token) ?? auth.tokens?.account_id,
+        account_id: accountId ?? auth?.tokens?.account_id,
       },
       last_refresh: new Date().toISOString(),
     };
     await writeFile(authPath(), JSON.stringify(next, null, 2), { mode: 0o600 });
     return this.status();
+  },
+
+  /**
+   * Resolve the access token + account id for one stored credential,
+   * refreshing it in place when only the legacy global session can mint.
+   * Usage and proxy calls must go through here so each card reads its own
+   * account instead of the shared ~/.codex/auth.json session.
+   */
+  async ensureCredential(credentialId: string): Promise<{ access_token: string; account_id: string | null }> {
+    const credential = credentialService.findById(credentialId);
+    if (!credential || credential.kind !== "codex")
+      throw new Error("Codex credential not found");
+    if (credential.access_token) {
+      return { access_token: credential.access_token, account_id: credential.account_id ?? null };
+    }
+    await this.refresh(credentialId);
+    const refreshed = credentialService.findById(credentialId);
+    if (!refreshed?.access_token)
+      throw new Error("Codex account is not authenticated");
+    return { access_token: refreshed.access_token, account_id: refreshed.account_id ?? null };
   },
 
   async accessToken() {

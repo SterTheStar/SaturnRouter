@@ -17,7 +17,8 @@ export type ProviderProtocol =
   | "deepai"
   | "gemini-web"
   | "junie"
-  | "ccode";
+  | "ccode"
+  | "capy";
 
 export type ProviderCategory = "official" | "hosted" | "local" | "aggregator";
 
@@ -65,6 +66,7 @@ const PRIORITY_ORDER: string[] = [
   "conol",
   "perch",
   "ccode",
+  "capy",
   "freebuff",
   "claude-agent",
 ];

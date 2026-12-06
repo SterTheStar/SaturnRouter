@@ -1,13 +1,16 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import {
   codexModels,
   codexRequestBody,
   codexResponses,
   codexStreamToOpenAI,
+  codexUsage,
   resolveCodexSessionId,
   responseCallId,
   stableUuid,
 } from "./codex.client";
+import { credentialService } from "../../services/credential.service";
+import { getDb } from "../../db/connection";
 
 const encoder = new TextEncoder();
 
@@ -125,6 +128,42 @@ describe("codexStreamToOpenAI", () => {
     );
 
     expect(await response.text()).toContain('"content":"last"');
+  });
+});
+
+describe("codexUsage", () => {
+  test("reads usage with the credential's own token instead of the shared session", async () => {
+    process.env.DB_PATH = ":memory:";
+    const db = getDb();
+    const providerId = crypto.randomUUID();
+    db.query(
+      "INSERT INTO providers (id, name, base_url, api_key, protocol) VALUES (?, ?, ?, ?, ?)",
+    ).run(providerId, "codex-test", "https://chatgpt.com/backend-api/codex", "", "codex");
+    const credential = credentialService.create({
+      provider_id: providerId,
+      label: "Codex A",
+      kind: "codex",
+      access_token: "token-a",
+      account_id: "account-a",
+    });
+    const sent: Array<{ authorization: string; account: string }> = [];
+    globalThis.fetch = mock(async (_url: any, init: any) => {
+      const headers = new Headers(init?.headers);
+      sent.push({
+        authorization: headers.get("authorization") ?? "",
+        account: headers.get("ChatGPT-Account-Id") ?? "",
+      });
+      return new Response(JSON.stringify({ rate_limit: { primary_window: { used_percent: 10 } } }), { status: 200 });
+    }) as unknown as typeof fetch;
+    try {
+      const usage = await codexUsage(credentialService.findById(credential.id)!);
+      expect(usage.rate_limit?.primary_window?.used_percent).toBe(10);
+      expect(sent).toHaveLength(1);
+      expect(sent[0].authorization).toBe("Bearer token-a");
+      expect(sent[0].account).toBe("account-a");
+    } finally {
+      db.exec("DELETE FROM provider_credentials; DELETE FROM providers;");
+    }
   });
 });
 

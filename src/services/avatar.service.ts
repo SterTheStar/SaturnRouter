@@ -21,6 +21,7 @@ const protocolIcons: Partial<Record<ProviderProtocol, string>> = {
   "gemini-web": "/api/media/avatars/presets/gemini-web.svg",
   junie: "/api/media/avatars/presets/junie.svg",
   ccode: "https://app.ccode.si/favicon.ico",
+  capy: "https://capy.ai/favicon.ico",
 };
 
 export interface ParsedAvatar {

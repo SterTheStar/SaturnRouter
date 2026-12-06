@@ -46,6 +46,7 @@ import { deepaiModels, deepaiTest } from "../integrations/deepai";
 import { geminiWebModels, geminiWebTest } from "../integrations/gemini-web";
 import { junieModels, junieTest } from "../integrations/junie";
 import { ccodeModels, ccodeTest } from "../integrations/ccode";
+import { capyModels, capyTest } from "../integrations/capy";
 import { isFreeModel } from "../services/model-billing.helper";
 import { isMediaOnlyModel, testMediaModel } from "../services/media-test.service";
 
@@ -635,6 +636,29 @@ export const modelsPlugin = (app: Elysia) =>
             return { success: true, models_found: selected.length, message: `Synced ${selected.length} Conol models from ${provider.name}` };
           }
 
+          if (provider.protocol === "capy") {
+            const credential =
+              credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id)
+              || credentialService.select(provider.id, provider.credential_mode === "failover" ? "failover" : "round_robin");
+            if (!credential) {
+              set.status = 503;
+              return { error: "No active Capy credential" };
+            }
+            const available = await capyModels(credential, provider.base_url);
+            if (query.preview === true) return await preview(available);
+            const selected = selectModels(available);
+            for (const model of selected)
+              saveSyncedModel({
+                provider_id: id,
+                model_id: model.id,
+                display_name: model.display_name,
+                is_manual: 0,
+                is_active: 1,
+                ...await resolveModelMetadata(provider.protocol, model.id, model),
+              });
+            return { success: true, models_found: selected.length, message: `Synced ${selected.length} Capy models from ${provider.name}` };
+          }
+
           if (provider.protocol === "ccode") {
             const available = ccodeModels();
             if (query.preview === true) return await preview(available);
@@ -895,8 +919,10 @@ export const modelsPlugin = (app: Elysia) =>
                      ? await geminiWebTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "junie"
                        ? await junieTest(model.model_id, credential, provider.base_url)
-                     : provider.protocol === "ccode"
+                   : provider.protocol === "ccode"
                        ? await ccodeTest(model.model_id, credential, provider.base_url)
+                     : provider.protocol === "capy"
+                       ? await capyTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "deepai"
                      ? await deepaiTest(model.model_id, credential.secret ?? "")
               : provider.protocol === "chatgpt"

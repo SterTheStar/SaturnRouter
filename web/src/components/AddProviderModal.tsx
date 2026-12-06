@@ -465,6 +465,7 @@ export default function AddProviderModal({
             selectedType?.protocol === "qwen" ||
             selectedType?.protocol === "atomesus" ||
             selectedType?.protocol === "conol" ||
+            selectedType?.protocol === "capy" ||
             selectedType?.protocol === "perch"
           ? Boolean(authCode.trim())
           : Boolean(apiKey.trim());
@@ -491,6 +492,7 @@ export default function AddProviderModal({
           selectedType?.protocol === "qwen" ||
           selectedType?.protocol === "atomesus" ||
           selectedType?.protocol === "perch" ||
+          selectedType?.protocol === "capy" ||
           selectedType?.protocol === "gemini-web"
             ? { auth_code: authCode }
             : selectedType?.protocol === "conol"
@@ -512,6 +514,7 @@ export default function AddProviderModal({
                 selectedType?.protocol === "qwen" ||
                 selectedType?.protocol === "atomesus" ||
                 selectedType?.protocol === "perch" ||
+                selectedType?.protocol === "capy" ||
                 selectedType?.protocol === "gemini-web"
               ? (authCode.trim() ? { auth_code: authCode } : {})
               : selectedType?.protocol === "conol"

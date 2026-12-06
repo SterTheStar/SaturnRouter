@@ -134,6 +134,29 @@ export function TermsWarning({
   );
 }
 
+export function CapyGuide() {
+  return (
+    <div className="space-y-2.5">
+      <TermsWarning
+        providerName="Capy"
+        detail="Capy ad-supported models are served through your own web session. Third-party bridging may violate Capy's terms and can get the account limited or banned. Use only accounts you accept the risk of losing."
+      />
+      <div className="space-y-2 rounded-lg border border-border bg-card p-3 text-xs text-muted-foreground">
+        <div className="flex items-center gap-1.5 font-normal text-foreground">
+          <RiInformationLine className="size-4 shrink-0 text-muted-foreground" />
+          <span>Capy cookie instructions</span>
+        </div>
+        <ol className="list-inside list-decimal space-y-1 text-muted-foreground">
+          <li>Sign in to <a href="https://capy.ai" target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">capy.ai</a>.</li>
+          <li>Open DevTools (<kbd className="rounded border border-border px-1 font-mono text-[10px]">F12</kbd> → Network) and find a request to <code>clerk.capy.ai</code>.</li>
+          <li>Copy the <code>__client</code> cookie value (or the full <code>__client=...</code> header value).</li>
+          <li>Paste it in the cookie field. Only zero-price ad models are synced and routed; paid routes are never used.</li>
+        </ol>
+      </div>
+    </div>
+  );
+}
+
 export function PerchGuide() {
   return (
     <div className="space-y-2.5">

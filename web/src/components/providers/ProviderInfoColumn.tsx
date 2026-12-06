@@ -20,6 +20,7 @@ import {
   ConolGuide,
   QwenGuide,
   PerchGuide,
+  CapyGuide,
   DeepAIGuide,
   ChatGptCookiesGuide,
   GeminiWebGuide,
@@ -89,6 +90,7 @@ export function ProviderInfoColumn({
     "gemini-web": "Google Gemini Web",
     junie: "JetBrains Junie",
     ccode: "CCode API",
+    capy: "Capy Web",
   };
 
   const normalizeUrl = (url?: string) => (url ? url.trim().replace(/\/+$/, "").toLowerCase() : "");
@@ -213,6 +215,7 @@ export function ProviderInfoColumn({
         {/* Guides for specific providers */}
         {template.protocol === "conol" && <ConolGuide />}
         {template.protocol === "qwen" && <QwenGuide />}
+        {template.protocol === "capy" && <CapyGuide />}
         {template.protocol === "perch" && <PerchGuide />}
         {template.protocol === "deepai" && <DeepAIGuide />}
         {template.protocol === "chatgpt" && <ChatGptCookiesGuide />}

@@ -324,6 +324,20 @@ export function ProviderAuthForm({
           </div>
         )}
 
+        {template.protocol === "capy" && (
+          <div className="space-y-1.5">
+            <Label htmlFor="provider-key" className="text-xs">Clerk cookie (__client)</Label>
+            <Input
+              id="provider-key"
+              type="password"
+              value={authCode}
+              onChange={(e) => setAuthCode(e.target.value)}
+              placeholder="Paste the __client cookie value"
+              className="h-9 text-xs"
+            />
+          </div>
+        )}
+
         {template.protocol === "conol" && (
           <div className="space-y-3">
             <div className="space-y-1.5">
@@ -389,7 +403,7 @@ export function ProviderAuthForm({
           </div>
         )}
 
-        {!isOAuth && template.protocol !== "openfree" && template.protocol !== "conol" && template.protocol !== "chatgpt" && template.protocol !== "gemini-web" && (
+        {!isOAuth && template.protocol !== "openfree" && template.protocol !== "conol" && template.protocol !== "chatgpt" && template.protocol !== "gemini-web" && template.protocol !== "capy" && (
           <div className="space-y-1.5">
             <Label htmlFor="provider-key" className="text-xs">
               {template.protocol === "atomesus"

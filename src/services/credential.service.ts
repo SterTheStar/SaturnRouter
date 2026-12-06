@@ -4,7 +4,7 @@ import { logger } from "../logger";
 import { validateCredential } from "./credential-validation";
 import type { ProviderProtocol } from "./provider-appearance";
 
-export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web" | "junie";
+export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web" | "junie" | "capy";
 export type CredentialMode = "fixed" | "round_robin" | "failover";
 
 export interface ProviderCredential {
@@ -106,7 +106,8 @@ export const credentialService = {
           ? Boolean(credential.secret)
           : credential.kind === "chatgpt" ||
         credential.kind === "conol" ||
-        credential.kind === "openfree"
+        credential.kind === "openfree" ||
+        credential.kind === "capy"
           ? Boolean(credential.secret)
           : credential.kind === "junie"
             ? Boolean(credential.secret || credential.id_token || credential.refresh_token)
@@ -332,6 +333,8 @@ export const credentialService = {
                   ? `${alias}.kind = 'junie' AND (${alias}.secret IS NOT NULL OR ${alias}.id_token IS NOT NULL OR ${alias}.refresh_token IS NOT NULL)`
                 : provider?.protocol === "ccode"
                   ? `${alias}.kind = 'api_key' AND ${alias}.secret IS NOT NULL`
+                : provider?.protocol === "capy"
+                  ? `${alias}.kind = 'capy' AND ${alias}.secret IS NOT NULL`
                 : `${alias}.kind = 'api_key' AND (${alias}.secret IS NOT NULL OR NOT EXISTS (SELECT 1 FROM provider_credentials configured WHERE configured.provider_id = ${alias}.provider_id AND configured.kind = 'api_key' AND configured.is_active = 1 AND configured.secret IS NOT NULL))`;
     if (mode === "fixed" && fixedId) {
       const raw = db

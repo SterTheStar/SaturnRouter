@@ -287,6 +287,38 @@ export const usageService = {
       .all(...(days > 0 ? [`-${days}`] : [])) as DailyStats[];
   },
 
+  getCredentialWindows(credentialLabel: string, providerId?: string): ProviderUsageWindows {
+    const windows = (label: string, daysAgo: string) => {
+      const row = getDb()
+        .query(
+          `SELECT
+             COALESCE(SUM(tokens_total), 0) AS tokens,
+             COUNT(*) AS calls,
+             COALESCE(SUM(estimated_cost_usd), 0) AS estimated_cost_usd
+           FROM request_logs
+           WHERE status = 'success'
+             AND credential_label = ?
+             ${providerId ? "AND provider_id = ?" : ""}
+             AND created_at >= datetime('now', ? || ' days')`,
+        )
+        .get(...(providerId ? [label, providerId, daysAgo] : [label, daysAgo])) as {
+        tokens: number;
+        calls: number;
+        estimated_cost_usd: number;
+      };
+      return {
+        tokens: Number(row.tokens),
+        calls: Number(row.calls),
+        estimated_cost_usd: Number(row.estimated_cost_usd),
+      };
+    };
+    return {
+      daily: windows(credentialLabel, "-1"),
+      weekly: windows(credentialLabel, "-7"),
+      monthly: windows(credentialLabel, "-30"),
+    };
+  },
+
   getProviderWindows(providerId: string): ProviderUsageWindows {
     const db = getDb();
     const row = db

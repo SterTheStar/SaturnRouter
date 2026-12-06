@@ -19,6 +19,7 @@ const protocolKinds: Record<ProviderProtocol, CredentialKind> = {
   "gemini-web": "gemini-web",
   junie: "junie",
   ccode: "api_key",
+  capy: "capy",
 };
 
 const secretKinds = new Set<CredentialKind>([
@@ -33,6 +34,7 @@ const secretKinds = new Set<CredentialKind>([
   "claude-agent",
   "gemini-web",
   "junie",
+  "capy",
 ]);
 
 export class CredentialValidationError extends Error {

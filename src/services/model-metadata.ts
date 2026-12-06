@@ -159,6 +159,7 @@ const dedicatedIntegrations = new Set<ProviderProtocol>([
   "atomesus",
   "conol",
   "junie",
+  "capy",
 ]);
 
 function numericMetadata(source: ModelMetadataInput): ModelMetadataInput {

@@ -24,6 +24,7 @@ import {
 } from "../integrations/gemini-web";
 import { junieValidate } from "../integrations/junie";
 import { ccodeValidate } from "../integrations/ccode";
+import { capyModels, capyValidate } from "../integrations/capy";
 import { serializeProvider } from "./serializers";
 
 export const providersPlugin = (app: Elysia) =>
@@ -84,6 +85,9 @@ export const providersPlugin = (app: Elysia) =>
             const info = await junieValidate(credential, provider.base_url);
             if (!info.authenticated && info.licenseType === null)
               throw new Error("Junie token could not be verified");
+          } else if (protocol === "capy") {
+            const info = await capyValidate(credential, provider.base_url);
+            if (!info.authenticated) throw new Error("Capy cookie could not be verified");
           } else if (protocol === "ccode") {
             const info = await ccodeValidate(credential, provider.base_url);
             if (!info.authenticated) throw new Error("CCode API key could not be verified");
@@ -123,7 +127,7 @@ export const providersPlugin = (app: Elysia) =>
       {
         body: t.Object({
           base_url: t.String({ minLength: 1 }),
-           protocol: t.Optional(t.Union([t.Literal("openai"), t.Literal("openai-responses"), t.Literal("anthropic"), t.Literal("codex"), t.Literal("chatgpt"), t.Literal("antigravity"), t.Literal("freebuff"), t.Literal("qwen"), t.Literal("atomesus"), t.Literal("conol"), t.Literal("perch"), t.Literal("openfree"), t.Literal("claude-agent"), t.Literal("deepai"), t.Literal("gemini-web"), t.Literal("junie"), t.Literal("ccode")])),
+           protocol: t.Optional(t.Union([t.Literal("openai"), t.Literal("openai-responses"), t.Literal("anthropic"), t.Literal("codex"), t.Literal("chatgpt"), t.Literal("antigravity"), t.Literal("freebuff"), t.Literal("qwen"), t.Literal("atomesus"), t.Literal("conol"), t.Literal("perch"), t.Literal("openfree"), t.Literal("claude-agent"), t.Literal("deepai"), t.Literal("gemini-web"), t.Literal("junie"), t.Literal("ccode"), t.Literal("capy")])),
           api_key: t.Optional(t.String()),
           auth_code: t.Optional(t.String()),
           secret: t.Optional(t.String()),
@@ -210,6 +214,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("gemini-web"),
               t.Literal("junie"),
               t.Literal("ccode"),
+              t.Literal("capy"),
             ]),
           ),
           credential_mode: t.Optional(
@@ -279,6 +284,7 @@ export const providersPlugin = (app: Elysia) =>
               t.Literal("gemini-web"),
               t.Literal("junie"),
               t.Literal("ccode"),
+              t.Literal("capy"),
             ]),
           ),
           credential_mode: t.Optional(
@@ -318,7 +324,7 @@ export const providersPlugin = (app: Elysia) =>
           !credential ||
           credential.provider_id !== id ||
             credential.kind === "chatgpt" ||
-            credential.kind !== "api_key" && credential.kind !== "freebuff" && credential.kind !== "qwen" && credential.kind !== "atomesus" && credential.kind !== "conol" && credential.kind !== "perch" && credential.kind !== "claude-agent" && credential.kind !== "gemini-web" && credential.kind !== "junie"
+            credential.kind !== "api_key" && credential.kind !== "freebuff" && credential.kind !== "qwen" && credential.kind !== "atomesus" && credential.kind !== "conol" && credential.kind !== "perch" && credential.kind !== "claude-agent" && credential.kind !== "gemini-web" && credential.kind !== "junie" && credential.kind !== "capy"
         ) {
           set.status = 404;
           return { error: "Credential secret not found" };

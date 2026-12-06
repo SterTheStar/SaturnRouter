@@ -1,0 +1,13 @@
+{
+  "id": "capy",
+  "name": "Capy",
+  "protocol": "capy",
+  "description": "Capy ad-supported web models through a Clerk cookie session. Uses your own __client cookie and only routes zero-price ad models.",
+  "website": "https://capy.ai",
+  "docsUrl": "https://github.com/miludeerforest/Capy2API",
+  "placeholder": "https://api.capy.ai",
+  "logo": "https://capy.ai/favicon.ico",
+  "preset": false,
+  "category": "hosted",
+  "integrationType": "web-session"
+}

@@ -62,14 +62,16 @@ function requiredCredentials(credentials?: CodexCredentials) {
 }
 
 export async function codexUsage(
-  credentials?: CodexCredentials,
+  credentials?: CodexCredentials & { id?: string },
 ): Promise<CodexUsage> {
-  const selected = requiredCredentials(
-    credentials ?? {
-      access_token: await codexAuthService.accessToken(),
-      account_id: await codexAuthService.accountId(),
-    },
-  );
+  const selected = credentials?.access_token
+    ? requiredCredentials(credentials)
+    : credentials?.id
+      ? await codexAuthService.ensureCredential(credentials.id)
+      : {
+        access_token: await codexAuthService.accessToken(),
+        account_id: await codexAuthService.accountId(),
+      };
   const response = await fetch(CODEX_USAGE_URL, {
     headers: codexHeaders(selected.access_token!, selected.account_id ?? null),
   });
@@ -83,13 +85,15 @@ export async function codexUsage(
   return data as CodexUsage;
 }
 
-export async function codexResetCredits(credentials?: CodexCredentials) {
-  const selected = requiredCredentials(
-    credentials ?? {
-      access_token: await codexAuthService.accessToken(),
-      account_id: await codexAuthService.accountId(),
-    },
-  );
+export async function codexResetCredits(credentials?: CodexCredentials & { id?: string }) {
+  const selected = credentials?.access_token
+    ? requiredCredentials(credentials)
+    : credentials?.id
+      ? await codexAuthService.ensureCredential(credentials.id)
+      : {
+        access_token: await codexAuthService.accessToken(),
+        account_id: await codexAuthService.accountId(),
+      };
   const response = await fetch(CODEX_RESET_CREDITS_URL, {
     headers: codexHeaders(selected.access_token!, selected.account_id ?? null),
   });
@@ -105,14 +109,16 @@ export async function codexResetCredits(credentials?: CodexCredentials) {
 
 export async function codexConsumeResetCredit(
   creditId?: string,
-  credentials?: CodexCredentials,
+  credentials?: CodexCredentials & { id?: string },
 ) {
-  const selected = requiredCredentials(
-    credentials ?? {
-      access_token: await codexAuthService.accessToken(),
-      account_id: await codexAuthService.accountId(),
-    },
-  );
+  const selected = credentials?.access_token
+    ? requiredCredentials(credentials)
+    : credentials?.id
+      ? await codexAuthService.ensureCredential(credentials.id)
+      : {
+        access_token: await codexAuthService.accessToken(),
+        account_id: await codexAuthService.accountId(),
+      };
   const response = await fetch(`${CODEX_RESET_CREDITS_URL}/consume`, {
     method: "POST",
     headers: {
@@ -395,21 +401,25 @@ function toResponsesTextFormat(format: any) {
 export async function codexResponses(
   body: any,
   model: string,
-  credentials?: { access_token?: string | null; account_id?: string | null },
+  credentials?: { access_token?: string | null; account_id?: string | null; id?: string },
   sessionId?: string,
 ) {
   const legacySession =
     credentials && !credentials.access_token && credentials.account_id === null;
+  const resolved = credentials?.access_token
+    ? credentials
+    : credentials?.id
+      ? await codexAuthService.ensureCredential(credentials.id)
+      : {
+        access_token: await codexAuthService.accessToken(),
+        account_id: await codexAuthService.accountId(),
+      };
   const token = legacySession
     ? await codexAuthService.accessToken()
-    : credentials
-      ? credentials.access_token
-      : await codexAuthService.accessToken();
+    : resolved.access_token;
   const accountId = legacySession
     ? await codexAuthService.accountId()
-    : credentials
-      ? credentials.account_id
-      : await codexAuthService.accountId();
+    : resolved.account_id;
   if (!token) throw new Error("Codex account is not authenticated");
   const converted = body.input
     ? { input: body.input, instructions: body.instructions ?? "" }

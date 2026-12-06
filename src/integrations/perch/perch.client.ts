@@ -71,6 +71,7 @@ const UPSTREAM_MODEL_RE =
 export type PerchCredential = {
   id?: string;
   provider_id?: string;
+  label?: string | null;
   secret?: string | null;
   account_id?: string | null;
 };
@@ -1531,7 +1532,14 @@ function localPerchUsage(
 ): PerchUsage {
   let windows: ReturnType<typeof usageService.getProviderWindows> | null =
     null;
-  if (credential.provider_id) {
+  if (credential.label) {
+    try {
+      windows = usageService.getCredentialWindows(credential.label, credential.provider_id);
+    } catch {
+      windows = null;
+    }
+  }
+  if (!windows && credential.provider_id) {
     try {
       windows = usageService.getProviderWindows(credential.provider_id);
     } catch {
