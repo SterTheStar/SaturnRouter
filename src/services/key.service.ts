@@ -42,7 +42,7 @@ export const keyService = {
    */
   internalKey(): string {
     internalKeyValue ??=
-      `kl-internal-${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+      `klinternal${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
     return internalKeyValue;
   },
 
@@ -79,7 +79,7 @@ export const keyService = {
   create(name: string): { key: string; record: ApiKeyPublic } {
     const db = getDb();
     const id = crypto.randomUUID();
-    const rawKey = `kl-${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
+    const rawKey = `kl${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}`;
     const prefix = rawKey.slice(0, 12) + "...";
     const hash = Bun.password.hashSync(rawKey, {
       algorithm: "bcrypt",
@@ -112,7 +112,7 @@ export const keyService = {
         name: "Saturn Panel",
         key_hash: "",
         key_secret: null,
-        prefix: "kl-internal...",
+        prefix: "klinternal...",
         is_active: 1,
         created_at: new Date().toISOString(),
       };
