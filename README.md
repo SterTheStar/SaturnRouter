@@ -33,8 +33,10 @@ git clone https://github.com/SterTheStar/SaturnRouter.git
 cd SaturnRouter
 bun install
 cp .env.example .env
-bun run start
+bun run start --build
 ```
+
+After the first build, use `bun run start` to start the server without rebuilding the dashboard.
 
 Open [http://localhost:6999](http://localhost:6999). The example environment file sets port `6999`; if `PORT` is unset, Saturn uses `3000`.
 
