@@ -26,6 +26,7 @@ import { freebuffResponses } from "../integrations/freebuff";
 import { openfreeResponses } from "../integrations/openfree";
 import { claudeAgentResponses, CLAUDE_AGENT_ENABLED } from "../integrations/claude-agent";
 import { cleanQwenStream, extractQwenContent, qwenResponses } from "../integrations/qwen";
+import { devecoResponses } from "../integrations/deveco/client";
 import { junieResponses } from "../integrations/junie";
 import { ccodeResponses } from "../integrations/ccode";
 import { capyResponses } from "../integrations/capy";
@@ -2177,6 +2178,70 @@ export const proxyPlugin = (app: Elysia) =>
           set.status = statusCode;
           requestLogService.complete(requestLogId, { status: "error", statusCode, error: errorMessage(failures.at(-1)) });
           return { error: "Qwen request failed", message: errorMessage(failures.at(-1)) };
+        }
+
+        if (provider.protocol === "deveco") {
+          const attempted = new Set<string>();
+          const failures: unknown[] = [];
+          while (credential && !attempted.has(credential.id)) {
+            attempted.add(credential.id);
+            try {
+              const start = performance.now();
+              const response = await devecoResponses(
+                body,
+                parsed.modelId,
+                credential,
+                provider.base_url,
+                request.signal,
+                upstreamProviderHeaders(provider, {}),
+              );
+              const modelRecord = modelService.findByProviderAndModel(provider.id, parsed.modelId);
+              if (!body.stream) {
+                const completion = await response.json();
+                const durationMs = Math.round(performance.now() - start);
+                const details = tokenDetails(completion.usage);
+                const promptTokens = Number(completion.usage?.prompt_tokens ?? completion.usage?.input_tokens ?? 0) || countMessages(body.messages, { model: parsed.modelId, provider: provider.name });
+                const completionTokens = Number(completion.usage?.completion_tokens ?? completion.usage?.output_tokens ?? 0) || countCompletion(completion.choices?.[0]?.message?.content ?? "", { model: parsed.modelId, provider: provider.name });
+                const usage = usageService.record(
+                  provider.id,
+                  modelRecord?.id ?? parsed.modelId,
+                  parsed.modelId,
+                  promptTokens,
+                  completionTokens,
+                  durationMs,
+                  durationMs,
+                  details,
+                );
+                requestLogService.complete(requestLogId, {
+                  promptTokens,
+                  completionTokens,
+                  cacheRead: details.cacheRead,
+                  cacheWrite: details.cacheWrite,
+                  cost: usage.estimated_cost_usd,
+                  durationMs,
+                });
+                credentialService.clearError(credential.id);
+                return fixThinkTag(completion);
+              }
+              return recordSseUsageResponse(fixThinkTagStream(response), (promptTokens, completionTokens, durationMs, generationDurationMs, details) => {
+                const usage = usageService.record(provider.id, modelRecord?.id ?? parsed.modelId, parsed.modelId, promptTokens, completionTokens, durationMs, generationDurationMs, details);
+                requestLogService.complete(requestLogId, { promptTokens, completionTokens, cacheRead: details?.cacheRead, cacheWrite: details?.cacheWrite, cost: usage.estimated_cost_usd, durationMs });
+              }, start, undefined, { messages: body.messages, model: parsed.modelId, provider: provider.name, onProgress: (chars) => requestLogService.progress(requestLogId, chars) });
+            } catch (error: any) {
+              failures.push(error);
+              requestLogService.captureError(requestLogId, error);
+              credentialService.markError(credential.id, error.message);
+              if (isAbortError(error) || !isTransientProviderError(error) || (!isRotatingCredentialMode(provider.credential_mode))) break;
+              const next = credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode), null, requestSequence);
+              if (!next || attempted.has(next.id)) break;
+              credential = next;
+              requestLogService.setCredential(requestLogId, credential);
+            }
+          }
+          const statusCode = failureStatus(failures);
+          set.status = statusCode;
+          requestLogService.complete(requestLogId, { status: "error", statusCode, error: errorMessage(failures.at(-1)) });
+          return { error: "DevEco request failed", message: errorMessage(failures.at(-1)) };
         }
 
         if (provider.protocol === "junie") {

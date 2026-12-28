@@ -44,6 +44,7 @@ import { upstreamProviderHeaders } from "../services/provider-headers";
 import { getLiteLLMPricing, refreshLiteLLMPricing, getLiteLLMModelInfo } from "../services/litellm-pricing";
 import { deepaiModels, deepaiTest } from "../integrations/deepai";
 import { geminiWebModels, geminiWebTest } from "../integrations/gemini-web";
+import { devecoModels, devecoTest } from "../integrations/deveco/client";
 import { junieModels, junieTest } from "../integrations/junie";
 import { ccodeModels, ccodeTest } from "../integrations/ccode";
 import { capyModels, capyTest } from "../integrations/capy";
@@ -540,6 +541,26 @@ export const modelsPlugin = (app: Elysia) =>
             return { success: true, models_found: selected.length, message: `Synced ${selected.length} Qwen models from ${provider.name}` };
           }
 
+          if (provider.protocol === "deveco") {
+            const credential =
+              credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id)
+              || credentialService.select(provider.id, fallbackCredentialMode(provider.credential_mode));
+            if (!credential) throw new Error("Sign in to your DevEco account first");
+            const available = await devecoModels(credential);
+            if (query.preview === true) return await preview(available);
+            const selected = selectModels(available);
+            for (const model of selected)
+              saveSyncedModel({
+                provider_id: id,
+                model_id: model.id,
+                display_name: model.display_name,
+                is_manual: 0,
+                is_active: 1,
+                ...await resolveModelMetadata(provider.protocol, model.id, model),
+              });
+            return { success: true, models_found: selected.length, message: `Synced ${selected.length} DevEco models from ${provider.name}` };
+          }
+
           if (provider.protocol === "junie") {
             const credential =
               credentialService.select(provider.id, provider.credential_mode, provider.fixed_credential_id)
@@ -917,6 +938,8 @@ export const modelsPlugin = (app: Elysia) =>
                      ? await perchTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "gemini-web"
                      ? await geminiWebTest(model.model_id, credential, provider.base_url)
+                   : provider.protocol === "deveco"
+                       ? await devecoTest(model.model_id, credential)
                    : provider.protocol === "junie"
                        ? await junieTest(model.model_id, credential, provider.base_url)
                    : provider.protocol === "ccode"

@@ -9,6 +9,7 @@ export interface Provider {
   avatar_sources: string[];
   avatar_override?: string | null;
   protocol: "openai" | "openai-responses" | "anthropic" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "deepai" | "gemini-web"
+  | "deveco"
   | "junie" | "ccode" | "capy";
   is_active: number;
   billing_type?: ProviderBillingType;
@@ -29,7 +30,7 @@ export interface ProviderCredential {
   provider_id: string;
   label: string;
   kind: "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web"
-  | "junie";
+  | "junie" | "deveco" | "capy";
   account_id: string | null;
   email?: string | null;
   project_id?: string | null;

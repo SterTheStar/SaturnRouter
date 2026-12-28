@@ -74,6 +74,7 @@ import {
   antigravity,
   codex,
   deepai,
+  deveco,
   openfreeCli,
   providers,
   models as modelsApi,
@@ -245,7 +246,7 @@ export default function ProviderDetailPage({
           return false;
         }
         if (credential.kind === "perch" || credential.kind === "claude-agent" || credential.kind === "gemini-web") return true;
-        if (credential.kind === "api_key" || credential.kind === "chatgpt" || credential.kind === "freebuff" || credential.kind === "qwen" || credential.kind === "atomesus" || credential.kind === "conol" || credential.kind === "junie" || credential.kind === "capy")
+        if (credential.kind === "api_key" || credential.kind === "chatgpt" || credential.kind === "freebuff" || credential.kind === "qwen" || credential.kind === "atomesus" || credential.kind === "conol" || credential.kind === "junie" || credential.kind === "deveco" || credential.kind === "capy")
           return Boolean(credential.masked_secret);
         if (credential.kind === "openfree") return Boolean(credential.masked_secret);
         return Boolean(
@@ -440,6 +441,26 @@ export default function ProviderDetailPage({
         /* Keep polling during browser login. */
       }
     }, 1500);
+  };
+
+  const connectDeveco = async () => {
+    const popup = window.open("about:blank", "saturn-deveco-login", "popup,width=520,height=720");
+    try {
+      const credential = credentials.find((item) => item.kind === "deveco" && !item.masked_secret) ?? await providers.addCredential(providerId, { label: `Huawei account ${credentials.length + 1}`, kind: "deveco" });
+      const result = await deveco.login(credential.id);
+      if (popup) popup.location.href = result.auth_url;
+      else window.open(result.auth_url, "_blank", "noopener");
+      setCredentialAction(true);
+      const started = Date.now();
+      clearOAuthPoll();
+      oauthPollRef.current = window.setInterval(async () => {
+        try {
+          const status = await providers.credentialStatus(providerId, credential.id);
+          if (status.authenticated) { clearOAuthPoll(); setCredentialAction(false); setSuccess("Huawei DevEco account connected."); invalidateProviders(providerId); await load(); }
+          else if (Date.now() - started > 300000) { clearOAuthPoll(); setCredentialAction(false); setError("DevEco login timed out."); }
+        } catch { /* retry polling */ }
+      }, 1500);
+    } catch (error: any) { popup?.close(); setError(error.message); setCredentialAction(false); }
   };
 
   const addOAuthAccount = async () => {
@@ -1397,7 +1418,13 @@ export default function ProviderDetailPage({
       {provider.protocol !== "codex" && provider.protocol !== "antigravity" && <Card id="provider-credentials">
         <CardHeader><CardTitle>Credentials</CardTitle><p className="text-sm text-tertiary">Manage encrypted credentials and access tokens.</p></CardHeader>
         <CardContent className="space-y-3">
-          {provider.protocol === "deepai" ? (
+          {provider.protocol === "deveco" ? (
+            <div className="space-y-3">
+              <p className="text-xs text-tertiary">Sign in with a Huawei China-site account. The callback must reach the Saturn server on localhost.</p>
+              {credentials.filter((credential) => credential.kind === "deveco").map((credential) => renderCredentialRow(credential, "Huawei account"))}
+              <Button onClick={connectDeveco} disabled={credentialAction}>{credentialAction ? "Waiting for Huawei login..." : "Sign in with Huawei"}</Button>
+            </div>
+          ) : provider.protocol === "deepai" ? (
             <div className="space-y-3 rounded-lg border border-border bg-background/60 p-3">
               <div>
                 <Label>DeepAI Code account</Label>

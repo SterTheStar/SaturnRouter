@@ -4,7 +4,7 @@ import { logger } from "../logger";
 import { validateCredential } from "./credential-validation";
 import { isStandardApiProtocol, type ProviderProtocol } from "./provider-appearance";
 
-export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web" | "junie" | "capy";
+export type CredentialKind = "api_key" | "codex" | "chatgpt" | "antigravity" | "freebuff" | "qwen" | "atomesus" | "conol" | "perch" | "openfree" | "claude-agent" | "gemini-web" | "junie" | "deveco" | "capy";
 export type CredentialMode = "fixed" | "sticky" | "round_robin" | "failover";
 export type CredentialBudgetPeriod = "onetime" | "monthly";
 
@@ -151,7 +151,8 @@ export const credentialService = {
           : credential.kind === "chatgpt" ||
         credential.kind === "conol" ||
         credential.kind === "openfree" ||
-        credential.kind === "capy"
+        credential.kind === "capy" ||
+        credential.kind === "deveco"
           ? Boolean(credential.secret)
           : credential.kind === "junie"
             ? Boolean(credential.secret || credential.id_token || credential.refresh_token)
@@ -500,6 +501,8 @@ export const credentialService = {
                   ? `${alias}.kind = 'api_key' AND ${alias}.secret IS NOT NULL`
                 : provider?.protocol === "gemini-web"
                   ? `${alias}.kind = 'gemini-web'`
+                : provider?.protocol === "deveco"
+                  ? `${alias}.kind = 'deveco' AND ${alias}.secret IS NOT NULL`
                 : provider?.protocol === "junie"
                   ? `${alias}.kind = 'junie' AND (${alias}.secret IS NOT NULL OR ${alias}.id_token IS NOT NULL OR ${alias}.refresh_token IS NOT NULL)`
                 : provider?.protocol === "ccode"

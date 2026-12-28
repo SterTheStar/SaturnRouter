@@ -14,6 +14,7 @@ export type ProviderProtocol =
   | "claude-agent"
   | "deepai"
   | "gemini-web"
+  | "deveco"
   | "junie"
   | "ccode"
   | "capy";

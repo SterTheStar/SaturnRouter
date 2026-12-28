@@ -18,6 +18,7 @@ const protocolKinds: Record<ProviderProtocol, CredentialKind> = {
   deepai: "api_key",
   "gemini-web": "gemini-web",
   junie: "junie",
+  deveco: "deveco",
   ccode: "api_key",
   capy: "capy",
 };
@@ -34,6 +35,7 @@ const secretKinds = new Set<CredentialKind>([
   "claude-agent",
   "gemini-web",
   "junie",
+  "deveco",
   "capy",
 ]);
 

@@ -1,0 +1,12 @@
+{
+  "id": "deveco",
+  "name": "Huawei DevEco",
+  "protocol": "deveco",
+  "description": "DevEco Code models using a Huawei China-site account.",
+  "website": "https://developer.huawei.com/consumer/cn/deveco-studio/",
+  "placeholder": "https://cn.devecostudio.huawei.com/sse/codeGenie/maas/v2",
+  "logo": "",
+  "preset": true,
+  "category": "official",
+  "integrationType": "oauth"
+}

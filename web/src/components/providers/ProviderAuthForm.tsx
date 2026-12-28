@@ -403,7 +403,7 @@ export function ProviderAuthForm({
           </div>
         )}
 
-        {!isOAuth && template.protocol !== "openfree" && template.protocol !== "conol" && template.protocol !== "chatgpt" && template.protocol !== "gemini-web" && template.protocol !== "capy" && (
+        {!isOAuth && template.protocol !== "openfree" && template.protocol !== "conol" && template.protocol !== "chatgpt" && template.protocol !== "gemini-web" && template.protocol !== "capy" && template.protocol !== "deveco" && (
           <div className="space-y-1.5">
             <Label htmlFor="provider-key" className="text-xs">
               {template.protocol === "atomesus"
