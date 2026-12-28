@@ -642,22 +642,31 @@ export function initSchema(db: Database): void {
 
   // Move inline attachment payloads out of the message JSON. Rows still
   // carrying full data URLs predate message_attachments and would otherwise
-  // keep shipping megabytes with every chat load. Idempotent: rewritten rows
-  // only keep metadata, so the LIKE scan stops matching them.
-  const legacyAttachments = db
-    .query("SELECT id, attachments FROM chat_messages WHERE attachments LIKE ?")
-    .all("%\"data\":\"data:%") as { id: string; attachments: string }[];
-  if (legacyAttachments.length) {
-    const update = db.query("UPDATE chat_messages SET attachments = ? WHERE id = ?");
-    db.transaction(() => {
-      for (const row of legacyAttachments) {
-        let parsed: unknown;
-        try { parsed = JSON.parse(row.attachments); } catch { continue; }
-        if (!Array.isArray(parsed)) continue;
-        const { summary } = storeMessageAttachments(db, row.id, parsed as ClientAttachment[]);
-        update.run(JSON.stringify(summary), row.id);
-      }
-    })();
+  // keep shipping megabytes with every chat load. One-time migration: the
+  // LIKE scan below reads every chat_messages row, so re-running it on every
+  // boot turns startup into a minutes-long full-table scan once the chat
+  // history grows. New rows are written through storeMessageAttachments and
+  // never carry inline payloads, so a single completed pass is enough.
+  const legacyAttachmentsMigration = db.query("SELECT value FROM settings WHERE key = ?")
+    .get("migration_legacy_inline_attachments_v1") as { value: string } | undefined;
+  if (!legacyAttachmentsMigration) {
+    const legacyAttachments = db
+      .query("SELECT id, attachments FROM chat_messages WHERE attachments LIKE ?")
+      .all("%\"data\":\"data:%") as { id: string; attachments: string }[];
+    if (legacyAttachments.length) {
+      const update = db.query("UPDATE chat_messages SET attachments = ? WHERE id = ?");
+      db.transaction(() => {
+        for (const row of legacyAttachments) {
+          let parsed: unknown;
+          try { parsed = JSON.parse(row.attachments); } catch { continue; }
+          if (!Array.isArray(parsed)) continue;
+          const { summary } = storeMessageAttachments(db, row.id, parsed as ClientAttachment[]);
+          update.run(JSON.stringify(summary), row.id);
+        }
+      })();
+    }
+    db.query("INSERT INTO settings (key, value) VALUES (?, ?)")
+      .run("migration_legacy_inline_attachments_v1", "true");
   }
 
   // Full-text search over chat message content (panel chat search).
@@ -689,15 +698,20 @@ export function initSchema(db: Database): void {
     db.query("SELECT COUNT(*) AS n FROM chat_messages").all() as { n: number }[]
   )[0]?.n ?? 0;
   if (ftsRowCount !== chatMessageCount) {
-    db.exec("DELETE FROM chat_messages_fts");
-    const rows = db
-      .query("SELECT id, chat_id, content FROM chat_messages")
-      .all() as { id: string; chat_id: string; content: string | null }[];
-    const insert = db.query(
-      "INSERT INTO chat_messages_fts (message_id, chat_id, content) VALUES (?, ?, ?)",
-    );
-    for (const row of rows)
-      insert.run(row.id, row.chat_id, textContentOf(parseJsonColumn(row.content)));
+    // Transactional so an interrupted rebuild rolls back instead of leaving
+    // a partial index that forces a full re-scan on the next boot, and so
+    // the re inserts commit as one batch instead of one fsync per row.
+    db.transaction(() => {
+      db.exec("DELETE FROM chat_messages_fts");
+      const rows = db
+        .query("SELECT id, chat_id, content FROM chat_messages")
+        .all() as { id: string; chat_id: string; content: string | null }[];
+      const insert = db.query(
+        "INSERT INTO chat_messages_fts (message_id, chat_id, content) VALUES (?, ?, ?)",
+      );
+      for (const row of rows)
+        insert.run(row.id, row.chat_id, textContentOf(parseJsonColumn(row.content)));
+    })();
   }
   db.exec(`
     CREATE TRIGGER IF NOT EXISTS models_fill_updated_at
@@ -829,37 +843,49 @@ export function initSchema(db: Database): void {
       }
     }
 
-  // Fill costs for request logs created before cost calculation was wired in.
-  db.exec(`
-    UPDATE request_logs
-    SET estimated_cost_usd = COALESCE((
-      SELECT (
-        MAX(0, request_logs.tokens_prompt - request_logs.tokens_cache_read) * t.input_per_million
-        + request_logs.tokens_completion * t.output_per_million
-        + request_logs.tokens_cache_read * t.cache_read_per_million
-        + request_logs.tokens_cache_write * t.cache_write_per_million
-      ) / 1000000.0
-      FROM models m
-      JOIN model_pricing_tiers t ON t.model_id = m.id
-      WHERE m.provider_id = request_logs.provider_id
-        AND m.model_id = request_logs.model_name
-        AND t.threshold_tokens <= request_logs.tokens_prompt
-      ORDER BY t.threshold_tokens DESC
-      LIMIT 1
-    ), estimated_cost_usd)
-    WHERE estimated_cost_usd = 0 AND tokens_total > 0
-  `);
+  // Fill costs for request logs created before cost calculation was wired
+  // in, and normalize their billing type from the provider. One-time
+  // migration: request_logs is the largest table in the database, and new
+  // rows already get their cost and billing type when the request completes
+  // (see request-log.service), so rescanning the whole table on every boot
+  // only rewrites rows that are already correct.
+  const requestLogsCostMigration = db.query("SELECT value FROM settings WHERE key = ?")
+    .get("migration_request_logs_cost_billing_v1") as { value: string } | undefined;
+  if (!requestLogsCostMigration) {
+    db.exec(`
+      UPDATE request_logs
+      SET estimated_cost_usd = COALESCE((
+        SELECT (
+          MAX(0, request_logs.tokens_prompt - request_logs.tokens_cache_read) * t.input_per_million
+          + request_logs.tokens_completion * t.output_per_million
+          + request_logs.tokens_cache_read * t.cache_read_per_million
+          + request_logs.tokens_cache_write * t.cache_write_per_million
+        ) / 1000000.0
+        FROM models m
+        JOIN model_pricing_tiers t ON t.model_id = m.id
+        WHERE m.provider_id = request_logs.provider_id
+          AND m.model_id = request_logs.model_name
+          AND t.threshold_tokens <= request_logs.tokens_prompt
+        ORDER BY t.threshold_tokens DESC
+        LIMIT 1
+      ), estimated_cost_usd)
+      WHERE estimated_cost_usd = 0 AND tokens_total > 0
+    `);
 
-  db.exec(`
-    UPDATE request_logs
-    SET billing_type = 'subscription', estimated_cost_usd = 0
-    WHERE provider_id IN (SELECT id FROM providers WHERE billing_type = 'subscription')
-  `);
-  db.exec(`
-    UPDATE request_logs
-    SET billing_type = 'free', estimated_cost_usd = 0
-    WHERE provider_id IN (SELECT id FROM providers WHERE billing_type = 'free')
-  `);
+    db.exec(`
+      UPDATE request_logs
+      SET billing_type = 'subscription', estimated_cost_usd = 0
+      WHERE provider_id IN (SELECT id FROM providers WHERE billing_type = 'subscription')
+    `);
+    db.exec(`
+      UPDATE request_logs
+      SET billing_type = 'free', estimated_cost_usd = 0
+      WHERE provider_id IN (SELECT id FROM providers WHERE billing_type = 'free')
+    `);
+
+    db.query("INSERT INTO settings (key, value) VALUES (?, ?)")
+      .run("migration_request_logs_cost_billing_v1", "true");
+  }
 
   const rotationCols = db
     .query("PRAGMA table_info(provider_credential_rotation)")

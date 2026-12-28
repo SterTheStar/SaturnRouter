@@ -203,3 +203,97 @@ describe("compound model schema", () => {
     db.close();
   });
 });
+
+describe("one-time startup migrations", () => {
+  test("migrates legacy inline attachments once, then never rescans chat_messages", () => {
+    const db = new Database(":memory:");
+    db.exec(`
+      CREATE TABLE chat_sessions (
+        id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT 'New chat',
+        model TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT (datetime('now')),
+        updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      CREATE TABLE chat_messages (
+        id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, role TEXT NOT NULL,
+        content TEXT NOT NULL DEFAULT '', attachments TEXT, reasoning TEXT,
+        stats TEXT, error TEXT, sequence INTEGER NOT NULL,
+        created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      );
+      INSERT INTO chat_sessions (id) VALUES ('chat-1');
+    `);
+    const legacyAttachments = (id: string) => JSON.stringify([{
+      id: `att-${id}`, kind: "image", name: "x.png", mimeType: "image/png",
+      data: `data:image/png;base64,${"A".repeat(5000)}`,
+    }]);
+    const insertMessage = (id: string, sequence: number) =>
+      db.query("INSERT INTO chat_messages (id, chat_id, role, content, attachments, sequence) VALUES (?, 'chat-1', 'user', 'hi', ?, ?)")
+        .run(id, legacyAttachments(id), sequence);
+
+    insertMessage("msg-1", 1);
+    initSchema(db);
+
+    const migrated = db.query("SELECT attachments FROM chat_messages WHERE id = 'msg-1'").get() as { attachments: string };
+    expect(migrated.attachments).not.toContain("\"data\":\"data:");
+    expect(db.query("SELECT COUNT(*) AS n FROM message_attachments WHERE message_id = 'msg-1'").get()).toEqual({ n: 1 });
+    expect(
+      db.query("SELECT value FROM settings WHERE key = ?").get("migration_legacy_inline_attachments_v1"),
+    ).toEqual({ value: "true" });
+
+    // The scan is a one-time migration: a legacy-shaped row inserted
+    // afterwards is left alone instead of triggering another full scan.
+    insertMessage("msg-2", 2);
+    initSchema(db);
+    const untouched = db.query("SELECT attachments FROM chat_messages WHERE id = 'msg-2'").get() as { attachments: string };
+    expect(untouched.attachments).toContain("\"data\":\"data:");
+    db.close();
+  });
+
+  test("backfills request log billing once, then never rescans request_logs", () => {
+    const db = new Database(":memory:");
+    initSchema(db);
+    // Simulate a database from before the migration existed.
+    db.query("DELETE FROM settings WHERE key = ?").run("migration_request_logs_cost_billing_v1");
+    db.exec(`
+      INSERT INTO providers (id, name, base_url, api_key, billing_type)
+      VALUES ('provider', 'Provider', 'https://example.com', 'key', 'subscription');
+      INSERT INTO request_logs (id, provider_id, provider_name, model_name, tokens_total, estimated_cost_usd, billing_type)
+      VALUES ('log-1', 'provider', 'Provider', 'model', 10, 0, 'pay_as_you_go');
+    `);
+
+    initSchema(db);
+    expect(
+      db.query("SELECT billing_type, estimated_cost_usd FROM request_logs WHERE id = 'log-1'").get(),
+    ).toEqual({ billing_type: "subscription", estimated_cost_usd: 0 });
+    expect(
+      db.query("SELECT value FROM settings WHERE key = ?").get("migration_request_logs_cost_billing_v1"),
+    ).toEqual({ value: "true" });
+
+    db.exec(`
+      INSERT INTO request_logs (id, provider_id, provider_name, model_name, tokens_total, estimated_cost_usd, billing_type)
+      VALUES ('log-2', 'provider', 'Provider', 'model', 10, 0, 'pay_as_you_go');
+    `);
+    initSchema(db);
+    expect(
+      db.query("SELECT billing_type FROM request_logs WHERE id = 'log-2'").get(),
+    ).toEqual({ billing_type: "pay_as_you_go" });
+    db.close();
+  });
+
+  test("rebuilds the chat FTS index when the counts diverge", () => {
+    const db = new Database(":memory:");
+    initSchema(db);
+    db.exec(`
+      INSERT INTO chat_sessions (id) VALUES ('chat-1');
+      INSERT INTO chat_messages (id, chat_id, role, content, sequence)
+      VALUES ('msg-1', 'chat-1', 'user', 'hello searchable world', 1);
+    `);
+
+    initSchema(db);
+    expect(db.query("SELECT COUNT(*) AS n FROM chat_messages_fts").get()).toEqual({ n: 1 });
+    expect(
+      db.query("SELECT message_id FROM chat_messages_fts WHERE chat_messages_fts MATCH ?").get("searchable"),
+    ).toEqual({ message_id: "msg-1" });
+    db.close();
+  });
+});

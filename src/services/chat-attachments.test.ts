@@ -109,6 +109,8 @@ describe("chat attachments", () => {
       JSON.stringify([{ id: "old", name: "old.png", kind: "image", mimeType: "image/png", data, preview: data }]),
       message.id,
     );
+    // Simulate a database that predates the one-time migration flag.
+    db.query("DELETE FROM settings WHERE key = ?").run("migration_legacy_inline_attachments_v1");
     initSchema(db);
     const stored = db.query("SELECT attachments FROM chat_messages WHERE id = ?").get(message.id) as { attachments: string };
     expect(stored.attachments.length).toBeLessThan(1000);
